@@ -51,6 +51,8 @@ export class BoxInputs implements InputProvider {
       const status = (err as { status?: number }).status;
       if (status === 403) throw new InputError("The venue hasn't allowed Captions to use the microphone yet (box Settings → Connected devices).");
       if (status === 404) throw new InputError("That microphone input isn't there any more. Pick another one.");
+      if (status === 409) throw new InputError("Another app is using that microphone input right now.");
+      if (status === 503) throw new InputError("The box's sound system isn't answering. Try again in a moment.");
       throw new InputError(err instanceof Error ? err.message : "The box couldn't open the microphone.");
     }
     const inputs = await this.inputs();

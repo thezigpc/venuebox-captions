@@ -58,7 +58,7 @@ describe("on a box with a microphone and the caption bar", () => {
     await t.call("PUT", "/settings", { input: "usb:2", tvs: ["tv1"] });
     await t.call("POST", "/start");
     assert.deepEqual(box.listens.at(-1), { input: "usb:2", sampleRate: 16000, channels: 1, format: "s16le" });
-    assert.deepEqual(box.events, ["x-captions-on"]);
+    assert.deepEqual(box.events, []); // the box emits captions_on itself
     const h = await t.call<HostState>("GET", "/host");
     assert.equal(h.state, "on");
     assert.equal(h.source, "Wireless mic");
@@ -74,7 +74,7 @@ describe("on a box with a microphone and the caption bar", () => {
     const clears = box.clears;
     await t.call("POST", "/stop");
     assert.equal(box.clears, clears + 1);
-    assert.deepEqual(box.events, ["x-captions-on", "x-captions-off"]);
+    assert.deepEqual(box.events, []);
     assert.equal((await t.call<HostState>("GET", "/host")).state, "off");
   });
 
@@ -84,7 +84,6 @@ describe("on a box with a microphone and the caption bar", () => {
     await until(async () => (await t.call<HostState>("GET", "/host")).state === "off", "stop");
     const h = await t.call<HostState>("GET", "/host");
     assert.match(h.problem, /went away.*USB sound card/);
-    assert.deepEqual(box.events, ["x-captions-on", "x-captions-off"]);
   });
 
   test("the TVs and the app's own TV page get the same caption", async () => {

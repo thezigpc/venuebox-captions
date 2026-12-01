@@ -27,6 +27,9 @@ agreed shapes (`server/test/fakes.ts`).
 | `x-captions-on` | none |
 | `x-captions-off` | none |
 
+On box 0.40.0+ (where `bg.captions` exists) the app sends neither: core emits the standard
+`captions_on` / `captions_off` itself, also without text.
+
 ## `npx bargames check` (SDK 0.27.0 mock box, `--base /captions`, 2026-12-01)
 ```
 captions@0.1.0 · level 2 · http://127.0.0.1:3014

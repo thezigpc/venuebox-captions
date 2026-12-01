@@ -56,9 +56,14 @@ The brief is BRIEF.md; the step 1 benchmark is in `bench/` (results: `docs/BENCH
 - **When SDK 0.28.0 lands** (GameBroker agreed 2026-12-01; box 0.40.0): vendor it, add
   `"audio": { "listen": true }` and `"captions": { "show": true, "place": true }` (place:
   so the box doesn't draw its bar over our own /tv page), drop the feature-detect casts in
-  `audio/box.ts` and `captions/box.ts` for the SDK's types, and switch the events to the
-  standard `captions_on` / `captions_off` if the box emits them itself (ask). Test with
-  `mock-box --mic-file <wav>`.
+  `audio/box.ts` and `captions/box.ts` for the SDK's types, and drop `x-captions-on/off`
+  from the manifest: core emits the standard `captions_on` / `captions_off` itself (first
+  show after idle; clear, listen end or 60 s without a show), so the app already skips its
+  own events whenever `bg.captions` exists. Test with `mock-box --mic-file <wav>`.
+  GameBroker confirmed (2026-12-01): an app may declare both `show` and `place`; the bar
+  keeps 2 lines and fades 8 s after the last update; `inputs()` answers before the venue
+  approves listen; listen errors carry `.status` 403 / 404 / 409 (input busy) / 503
+  (broker unreachable), all mapped in `audio/box.ts`.
 - Vendored: `vendor/bargames-sdk-0.27.0.tgz` (GameBroker/integration), `vendor/bargames-gamekit-0.10.6.tgz`.
   When changing them: update both package.json files and run `npm install` (lockfile).
 - **Mock box on this PC:** other sessions run mock boxes too. Check ports are free first

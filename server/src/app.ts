@@ -85,7 +85,9 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
     transcriber: () => new Transcriber(o.transcriber),
     settings: () => store.settings,
     family: () => familyContent(bg),
-    event: (type, data) => bg.emit({ type, data }),
+    // Box 0.40.0+ emits the standard captions_on / captions_off itself (bg.captions); ours
+    // are only for boxes that can't draw the bar (the app's own TV page).
+    event: (type, data) => (boxCaptions.available ? undefined : bg.emit({ type, data })),
     now: o.now,
   });
   session.on("change", () => {
