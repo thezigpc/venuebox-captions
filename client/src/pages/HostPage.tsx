@@ -1,0 +1,255 @@
+// routes.host and routes.admin: Start / Stop, where the sound comes from, which TVs show the
+// bar, the vocabulary hint, and (on /admin) the rest of the settings. A live preview shows
+// what the TVs show; a level meter shows whether the box hears anything.
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { io } from "socket.io-client";
+import { basePath } from "@bargames/gamekit/client";
+import { lastLines, type HostState, type Settings } from "@captions/shared";
+import { api, getToken } from "../api";
+import { Notice, StaffGate, useAct } from "../components/StaffGate";
+import { useLive } from "../live";
+import { useVenue } from "../useVenue";
+
+function useLevel(on: boolean) {
+  const [level, setLevel] = useState<{ db: number; speech: boolean } | null>(null);
+  useEffect(() => {
+    if (!on) return setLevel(null);
+    const s = io("/staff", { path: `${basePath()}/socket.io`, transports: ["websocket", "polling"], auth: { token: getToken() } });
+    s.on("level", setLevel);
+    return () => void s.close();
+  }, [on]);
+  return level;
+}
+
+function Meter({ level }: { level: { db: number; speech: boolean } | null }) {
+  const pct = level ? Math.max(0, Math.min(100, ((level.db + 60) / 60) * 100)) : 0;
+  return (
+    <div className="meter" title={level ? `${level.db} dB` : "No sound"}>
+      <div className={`meter-fill${level?.speech ? " is-speech" : ""}`} style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void; recheck: () => void }) {
+  const [h, setH] = useState<HostState | null>(null);
+  const reload = useCallback(async () => setH(await api.host()), []);
+  const { act, notice, setNotice } = useAct(reload, recheck);
+  const live = useLive({ keep: 4 });
+  const level = useLevel(h?.state === "on");
+  const [hint, setHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    void reload().catch(() => undefined);
+    const t = setInterval(() => void reload().catch(() => undefined), 3000);
+    return () => clearInterval(t);
+  }, [reload]);
+  useEffect(() => void reload().catch(() => undefined), [live.on, reload]);
+
+  if (!h) return <p className="muted center-page">Loading…</p>;
+  const s = h.settings;
+  const save = (patch: Partial<Settings>, ok?: string) => act(() => api.settings(patch), ok);
+  const on = h.state === "on";
+  const busy = h.state === "starting" || h.state === "stopping";
+  const canHear = h.box.listen || h.inputs.length > 0;
+  const preview = lastLines([...live.lines, ...(live.current ? [live.current] : [])].map((c) => c.text).join(" "), 48, 2);
+  const tvsChosen = s.tvs === "all" ? null : new Set(s.tvs);
+  const submitHint = (e: FormEvent) => {
+    e.preventDefault();
+    if (hint !== null) void save({ hint }, "Saved.").then(() => setHint(null));
+  };
+
+  return (
+    <main className="page">
+      <header className="page-head">
+        <h1>{h.name}</h1>
+        <button className="link" onClick={signOut}>
+          Sign out
+        </button>
+      </header>
+      <Notice notice={notice} onClose={() => setNotice(null)} />
+
+      <section className="card big-control">
+        <div className="status-row">
+          <span className={`pill ${on ? "pill-on" : ""}`}>{busy ? (h.state === "starting" ? "Starting…" : "Stopping…") : on ? "On" : "Off"}</span>
+          {on && h.source && <span className="muted">Listening to {h.source}</span>}
+        </div>
+        {on ? (
+          <button className="danger huge" disabled={busy} onClick={() => void act(() => api.stop(), "Captions are off.")}>
+            Stop captions
+          </button>
+        ) : (
+          <button className="primary huge" disabled={busy || !canHear} onClick={() => void act(() => api.start(), "Captions are on.")}>
+            Start captions
+          </button>
+        )}
+        {h.problem && <p className="error">{h.problem}</p>}
+        {!canHear && (
+          <p className="muted">
+            {h.box.onBox
+              ? "This box can't hear a microphone yet. It needs box 0.40.0 or later, with a USB sound input plugged in."
+              : "Captions need a Venuebox with a microphone input."}
+          </p>
+        )}
+        {on && (
+          <>
+            <Meter level={level} />
+            <div className="preview" aria-live="polite">
+              {preview.length ? preview.map((l, i) => <div key={i}>{l}</div>) : <span className="muted">Waiting for the host to speak…</span>}
+            </div>
+            <p className="small muted">
+              {h.delayMs !== null && <>About {(h.delayMs / 1000).toFixed(1)} s behind her voice · </>}
+              {h.engine && <>{h.engine.model} · </>}
+              {h.offAt ? <>turns itself off at {time(h.offAt)}</> : <>stays on until you stop it</>}
+            </p>
+            {h.skipped.length > 0 && (
+              <p className="small warn">
+                Not showing on: {h.skipped.map((k) => `${h.tvs.find((t) => t.id === k.tv)?.name ?? k.tv} (${k.reason})`).join(", ")}
+              </p>
+            )}
+          </>
+        )}
+        {h.box.onBox && !h.box.show && (
+          <p className="small muted">This box can't draw captions over other apps yet (box 0.40.0). Put this app's TV page on a TV to show them.</p>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Sound</h2>
+        {h.inputs.length ? (
+          <label>
+            Listen to
+            <select value={s.input ?? ""} onChange={(e) => void save({ input: e.target.value || null })}>
+              <option value="">The venue's default input</option>
+              {h.inputs.map((i) => (
+                <option key={i.id} value={i.id} disabled={!i.available}>
+                  {i.name}
+                  {i.default ? " (default)" : ""}
+                  {i.available ? "" : " (not connected)"}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <p className="muted small">No microphone inputs. The venue sets them up in the box's Settings → Connected devices.</p>
+        )}
+        {on && s.input !== null && <p className="small muted">A different input takes effect next time you start.</p>}
+      </section>
+
+      <section className="card">
+        <h2>TVs</h2>
+        {h.tvs.length === 0 ? (
+          <p className="muted small">{h.box.onBox ? "The box has no TVs set up." : "Off a box: open this app's TV page (/tv) on a screen."}</p>
+        ) : (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={s.tvs === "all"} onChange={(e) => void save({ tvs: e.target.checked ? "all" : h.tvs.map((t) => t.id) })} />
+              Every TV
+            </label>
+            {s.tvs !== "all" &&
+              h.tvs.map((t) => (
+                <label key={t.id} className="check">
+                  <input
+                    type="checkbox"
+                    checked={tvsChosen!.has(t.id)}
+                    onChange={(e) => {
+                      const next = new Set(tvsChosen);
+                      if (e.target.checked) next.add(t.id);
+                      else next.delete(t.id);
+                      void save({ tvs: [...next] });
+                    }}
+                  />
+                  {t.name}
+                </label>
+              ))}
+          </>
+        )}
+      </section>
+
+      <section className="card">
+        <h2>Words to get right</h2>
+        <form onSubmit={submitHint} className="stack">
+          <textarea
+            rows={3}
+            maxLength={1000}
+            placeholder="Names and words, separated by commas: Sarah, Kava Kai, blackout"
+            value={hint ?? s.hint}
+            onChange={(e) => setHint(e.target.value)}
+          />
+          <div className="row">
+            <button className="primary" disabled={hint === null || hint === s.hint}>
+              Save words
+            </button>
+            {hint !== null && (
+              <button type="button" className="link" onClick={() => setHint(null)}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+        <label className="check">
+          <input type="checkbox" checked={s.bingo} onChange={(e) => void save({ bingo: e.target.checked })} />
+          Bingo: write calls as "B-12" and fix the letter from the number
+        </label>
+      </section>
+
+      {admin && (
+        <section className="card">
+          <h2>Settings</h2>
+          <label>
+            Turn off by itself after
+            <select value={s.autoOffHours} onChange={(e) => void save({ autoOffHours: Number(e.target.value) })}>
+              {[1, 2, 3, 4, 6, 8, 12].map((n) => (
+                <option key={n} value={n}>
+                  {n} hour{n === 1 ? "" : "s"}
+                </option>
+              ))}
+              <option value={0}>Never</option>
+            </select>
+          </label>
+          <label>
+            End a caption line after a pause of
+            <select value={s.endpointMs} onChange={(e) => void save({ endpointMs: Number(e.target.value) })}>
+              {[300, 400, 500, 700, 1000, 1500].map((n) => (
+                <option key={n} value={n}>
+                  {(n / 1000).toFixed(1)} s{n === 500 ? " (default)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.phones} onChange={(e) => void save({ phones: e.target.checked })} />
+            Guests can follow the captions on their phones (this app's guest page)
+          </label>
+          {!h.box.onBox && (
+            <form
+              className="stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const v = new FormData(e.currentTarget).get("name");
+                void save({ name: String(v ?? "") }, "Saved.");
+              }}
+            >
+              <label>
+                Name
+                <input name="name" defaultValue={s.name} maxLength={60} placeholder="Captions" />
+              </label>
+              <button>Save name</button>
+            </form>
+          )}
+          <p className="small muted">
+            Privacy: captions are shown and never stored or logged, and no audio is kept. It listens only while it's on.
+            {" "}Swear words are masked unless the venue's content setting is "adult".
+          </p>
+        </section>
+      )}
+    </main>
+  );
+}
+
+export function HostPage({ admin }: { admin: boolean }) {
+  useVenue();
+  return <StaffGate title="Captions · staff">{(signOut, recheck) => <Host admin={admin} signOut={signOut} recheck={recheck} />}</StaffGate>;
+}

@@ -1,0 +1,41 @@
+{
+  "id": "captions",
+  "name": "Captions",
+  "kind": "app",
+  "version": "0.1.0",
+  "image": "ghcr.io/thezigpc/venuebox-captions:0.1.0",
+  "port": 3014,
+  "sdk": {
+    "version": "0.27.0",
+    "level": 2
+  },
+  "routes": {
+    "player": "/",
+    "table": "/tv",
+    "host": "/host",
+    "admin": "/admin"
+  },
+  "routing": {
+    "basePath": true
+  },
+  "health": "/health",
+  "events": [
+    "x-captions-on",
+    "x-captions-off"
+  ],
+  "commands": [],
+  "brandable": [
+    "displayName",
+    "accent"
+  ],
+  "resources": {
+    "memory": "1g",
+    "cpus": 3
+  },
+  "network": {
+    "internet": false
+  },
+  "env": {
+    "DATA_DIR": "/data"
+  }
+}

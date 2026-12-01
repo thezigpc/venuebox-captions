@@ -1,0 +1,35 @@
+# Standalone deployment on a Linux Docker host: docker compose up -d --build
+#
+# Captions is built for a Venuebox, which owns the microphone (box 0.40.0+). Standalone it
+# has no microphone of its own; CAPTIONS_TEST_WAV (a 16 kHz mono WAV, mounted read-only)
+# lets you try it end to end. Publishes to 127.0.0.1 only. Check `docker ps` for a free port.
+services:
+  app:
+    build: .
+    container_name: captions-app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3014}:3014"
+    environment:
+      PORT: "3014"
+      DATA_DIR: /data
+      GAME_NAME: "${GAME_NAME:-}"
+      # Leave unset to use the first-run setup screen at /admin.
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      BASE_PATH: "${BASE_PATH:-}"
+      CAPTIONS_TEST_WAV: "${CAPTIONS_TEST_WAV:-}"
+      TZ: "${TZ:-America/New_York}"
+    volumes:
+      # Settings only. The image runs as uid 1000: `sudo chown -R 1000:1000 ./data`.
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec
+    cpus: 3
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3014/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3

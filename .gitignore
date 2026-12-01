@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+data/
+.env
+# Never commit recordings (the repo is public)
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+bench/out/
+bench/models/
+__pycache__/
