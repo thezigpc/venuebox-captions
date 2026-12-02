@@ -25,8 +25,7 @@ export class BoxInputs implements InputProvider {
   /** `replace`: take the input from another app that's listening to it (staff said so). */
   async open(input: string | null, replace = false): Promise<AudioIn> {
     if (!this.available) throw new InputError("This box can't hear a microphone yet. It needs box 0.40.0 or later.");
-    // `replace` is passed through to the box; SDK 0.28.0's ListenOptions doesn't type it yet.
-    const o: ListenOptions & { replace?: boolean } = { ...(input ? { input } : {}), sampleRate: 16000, channels: 1, format: "s16le", ...(replace ? { replace: true } : {}) };
+    const o: ListenOptions = { ...(input ? { input } : {}), sampleRate: 16000, channels: 1, format: "s16le", ...(replace ? { replace: true } : {}) };
     let l: Awaited<ReturnType<BarGames["audio"]["listen"]>>;
     try {
       l = await this.bg.audio.listen(o);

@@ -2,11 +2,11 @@
   "id": "captions",
   "name": "Captions",
   "kind": "app",
-  "version": "0.1.1",
-  "image": "ghcr.io/thezigpc/venuebox-captions:0.1.1",
+  "version": "0.1.2",
+  "image": "ghcr.io/thezigpc/venuebox-captions:0.1.2",
   "port": 3014,
   "sdk": {
-    "version": "0.28.0",
+    "version": "0.28.1",
     "level": 2
   },
   "routes": {

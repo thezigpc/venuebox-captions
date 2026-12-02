@@ -1,6 +1,6 @@
 # Bar Games integration: Captions (app)
 
-**Level 2, `kind: "app"`, SDK 0.28.0 (box 0.40.0), game kit 0.10.6.** No rooms, commands or
+**Level 2, `kind: "app"`, SDK 0.28.1 (box 0.40.0), game kit 0.10.6.** No rooms, commands or
 events of our own: the box sends `captions_on` / `captions_off` itself, without text.
 
 ## Manifest
@@ -18,7 +18,7 @@ says which one is missing (listen 403) and staff see "hasn't allowed … show ca
 the TVs (show 403). The microphone input itself (a USB sound card from the mixer) is plugged in
 and named on the same page.
 
-## Platform APIs (SDK 0.28.0)
+## Platform APIs (SDK 0.28.0; 0.28.1 types `replace`)
 | Need | API | In the app |
 |---|---|---|
 | Microphone | `bg.audio.inputs()`, `bg.audio.listen({ input?, sampleRate: 16000, channels: 1, format: "s16le", replace? })` → `{ id, input, stream, stop(), ended }` | `server/src/audio/box.ts` |
