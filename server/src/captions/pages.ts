@@ -3,7 +3,7 @@
 // from then on (plus the line in progress).
 
 import type { Namespace } from "socket.io";
-import type { Caption } from "@captions/shared";
+import type { Caption, VenueStyle } from "@captions/shared";
 import type { CaptionSink } from "./types.js";
 
 export class PageCaptions implements CaptionSink {
@@ -12,7 +12,7 @@ export class PageCaptions implements CaptionSink {
   constructor(
     private readonly ns: Namespace,
     private readonly phonesAllowed: () => boolean,
-    private readonly state: () => { on: boolean; name: string },
+    private readonly state: () => { on: boolean; name: string; style: VenueStyle },
   ) {
     ns.on("connection", (socket) => {
       const phone = (socket.handshake.auth as { phone?: unknown } | undefined)?.phone === true;

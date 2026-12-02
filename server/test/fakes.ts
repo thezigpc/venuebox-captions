@@ -65,6 +65,8 @@ export interface FakeBox {
   captionsBusy: boolean;
   /** The TVs the box puts captions on (box 0.42.0: the venue decides). */
   captionTvs: string[];
+  /** The venue's caption style (target().style). */
+  style: { caps?: boolean; size?: "small" | "medium" | "large" };
 }
 
 export function fakeBox(): FakeBox {
@@ -85,6 +87,7 @@ export function fakeBox(): FakeBox {
     busyInput: null,
     captionsBusy: false,
     captionTvs: ["tv1"],
+    style: {},
     say(p) {
       for (let i = 0; i < p.length; i += 3200) queue.push(p.subarray(i, i + 3200));
       wake?.();
@@ -129,7 +132,7 @@ export function fakeBox(): FakeBox {
         if (!f.captionTvs.length) return { shown: [], skipped: [], note: "No TV is set to show captions." };
         return { shown: f.captionTvs, skipped: f.skip };
       },
-      target: async () => ({ tvs: f.captionTvs, active: false }),
+      target: async () => ({ tvs: f.captionTvs, names: { tv1: "Bar TV" }, active: false, style: f.style }),
       clear: async () => void f.clears++,
     },
   });

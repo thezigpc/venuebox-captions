@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@bargames/gamekit": "file:../vendor/bargames-gamekit-0.10.6.tgz",
-    "@bargames/sdk": "file:../vendor/bargames-sdk-0.29.0.tgz",
+    "@bargames/sdk": "file:../vendor/bargames-sdk-0.29.2.tgz",
     "@captions/shared": "*",
     "express": "^4.19.2",
     "socket.io": "4.8.3"

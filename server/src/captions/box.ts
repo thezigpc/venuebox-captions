@@ -4,7 +4,7 @@
 // a second (the box coalesces faster ones anyway); a final is never dropped.
 
 import { AudioError, type BarGames } from "@bargames/sdk/server";
-import type { Caption } from "@captions/shared";
+import type { Caption, VenueStyle, TvChoice } from "@captions/shared";
 import type { CaptionSink, ShowResult } from "./types.js";
 
 export class BoxCaptions implements CaptionSink {
@@ -21,11 +21,14 @@ export class BoxCaptions implements CaptionSink {
   }
 
   /** Where the box puts captions now, for the staff page. null when it doesn't say. */
-  async target(): Promise<{ tvs: string[]; following: boolean } | null> {
+  async target(): Promise<{ tvs: TvChoice[]; following: boolean; style: VenueStyle } | null> {
     if (!this.available) return null;
     try {
       const t = await this.bg.captions.target();
-      return { tvs: t.tvs ?? [], following: Boolean(t.following) };
+      const style: VenueStyle = {};
+      if (t.style?.caps) style.caps = true;
+      if (t.style?.size === "small" || t.style?.size === "large") style.size = t.style.size;
+      return { tvs: (t.tvs ?? []).map((id) => ({ id, name: t.names?.[id] ?? id })), following: Boolean(t.following), style };
     } catch {
       return null;
     }

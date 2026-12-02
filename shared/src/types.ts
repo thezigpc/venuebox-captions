@@ -48,6 +48,15 @@ export interface InputChoice {
   busy?: boolean;
 }
 
+/** The venue's caption style (box 0.42.0, SDK 0.29.1): the box draws its bar with it, and the app's own caption views match. */
+export interface VenueStyle {
+  caps?: boolean;
+  size?: "small" | "medium" | "large";
+}
+
+/** Font scale for a caption size: small ≈ 0.75×, large ≈ 1.4×. */
+export const captionScale = (s: VenueStyle | undefined): number => (s?.size === "small" ? 0.75 : s?.size === "large" ? 1.4 : 1);
+
 export interface TvChoice {
   id: string;
   name: string;
@@ -77,13 +86,13 @@ export interface HostState {
   settings: Settings;
   box: BoxAbilities;
   inputs: InputChoice[];
-  /** The box's TVs (names for the lists below). */
-  tvs: TvChoice[];
   /**
    * Where the box puts captions (box 0.42.0 decides: TVs the venue switched on, plus TVs
    * showing a room whose host turned captions on). null off a box or when it didn't answer.
    */
-  target: { tvs: string[]; following: boolean } | null;
+  target: { tvs: TvChoice[]; following: boolean } | null;
+  /** The venue's caption style, for the preview. */
+  style: VenueStyle;
   /** The box's note when it showed nothing ("No TV is set to show captions…"). */
   note: string;
   /** Where the audio comes from right now ("USB line in", "Test file"). */
@@ -99,4 +108,5 @@ export interface PublicState {
   name: string;
   on: boolean;
   phones: boolean;
+  style: VenueStyle;
 }

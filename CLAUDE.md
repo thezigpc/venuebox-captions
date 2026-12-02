@@ -56,10 +56,14 @@ The brief is BRIEF.md; the step 1 benchmark is in `bench/` (results: `docs/BENCH
   `"captions": { "show": true, "place": true }` (place: our /tv calls `watchCaptions` so the
   box doesn't draw its bar over it), routes player `/`, table `/tv`, host `/host`, admin
   `/admin`, `basePath`, `network.internet: false` (the model is in the image), 1g, 3 CPUs.
-- **SDK 0.29.0 / box 0.42.0** (bg-box runs 0.42.0). **The box decides which TVs get
+- **SDK 0.29.2 / box 0.42.2** (bg-box runs 0.42.2). **The box decides which TVs get
   captions**: the venue's "Where captions show" (Settings → Connected devices, or a scene
   step) plus TVs showing a room whose host turned captions on. The app has no TV picker; with
-  no caption TVs `show()` answers `{ shown: [], note }` and staff see the note. The bar keeps 2
+  no caption TVs `show()` answers `{ shown: [], note }` and staff see the note.
+  `bg.captions.target()` (works with `show` alone; don't declare `follow`) gives the TVs with
+  `names` (`bg.tvs()` is for media apps and returns [] for us) and the venue's `style`
+  (`caps`, `size`). The app reads it with the staff poll and every 15 s, and applies it to its
+  own /tv page and the staff preview (`captionScale`: small 0.75×, large 1.4×; `.caps`). The bar keeps 2
   lines and fades 8 s after the last update; one app captions at a time (409); listen errors
   are `AudioError` 403 / 404 / 409 / 503; `listen({ replace: true })` takes an input from
   another app (typed since SDK 0.28.1, vendored 2026-12-01).
@@ -68,7 +72,7 @@ The brief is BRIEF.md; the step 1 benchmark is in `bench/` (results: `docs/BENCH
   `POST /__bargames/dev/listen/end?reason=disconnected` on the gateway ends the listen.
 - First install on bg-box waits for the user's OK (GameBroker does the install; send it the
   repo URL).
-- Vendored: `vendor/bargames-sdk-0.29.0.tgz` (GameBroker/integration), `vendor/bargames-gamekit-0.10.6.tgz`.
+- Vendored: `vendor/bargames-sdk-0.29.2.tgz` (GameBroker/integration), `vendor/bargames-gamekit-0.10.6.tgz`.
   When changing them: update both package.json files and run `npm install` (lockfile).
 - **Mock box on this PC:** other sessions run mock boxes too. Check ports are free first
   (`netstat -ano | grep LISTEN`); stop only our own processes, by the PID on our port.

@@ -4,12 +4,14 @@
 import { useEffect, useState } from "react";
 import { io } from "socket.io-client";
 import { basePath } from "@bargames/gamekit/client";
-import type { Caption } from "@captions/shared";
+import type { Caption, VenueStyle } from "@captions/shared";
 
 export interface Live {
   connected: boolean;
   on: boolean;
   name: string;
+  /** The venue's caption style (box 0.42.0), so this page matches the box's bar. */
+  style: VenueStyle;
   /** Finished lines, oldest first (at most `keep`). */
   lines: Caption[];
   /** The line she's saying now. */
@@ -20,12 +22,12 @@ export interface Live {
 
 export function useLive(opts: { phone?: boolean; keep?: number } = {}): Live {
   const keep = opts.keep ?? 6;
-  const [live, setLive] = useState<Live>({ connected: false, on: false, name: "", lines: [], current: null, closed: false });
+  const [live, setLive] = useState<Live>({ connected: false, on: false, name: "", style: {}, lines: [], current: null, closed: false });
   useEffect(() => {
     const s = io("/live", { path: `${basePath()}/socket.io`, transports: ["websocket", "polling"], auth: opts.phone ? { phone: true } : {} });
     s.on("connect", () => setLive((l) => ({ ...l, connected: true, closed: false })));
     s.on("disconnect", () => setLive((l) => ({ ...l, connected: false })));
-    s.on("state", (st: { on: boolean; name: string }) => setLive((l) => ({ ...l, on: st.on, name: st.name, ...(st.on ? {} : { lines: [], current: null }) })));
+    s.on("state", (st: { on: boolean; name: string; style?: VenueStyle }) => setLive((l) => ({ ...l, on: st.on, name: st.name, style: st.style ?? {}, ...(st.on ? {} : { lines: [], current: null }) })));
     s.on("caption", (c: Caption) =>
       setLive((l) => {
         if (!c.final) return { ...l, current: c };

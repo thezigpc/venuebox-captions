@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { io } from "socket.io-client";
 import { basePath } from "@bargames/gamekit/client";
-import { lastLines, type HostState, type Settings } from "@captions/shared";
+import { captionScale, lastLines, type HostState, type Settings } from "@captions/shared";
 import { api, getToken } from "../api";
 import { Notice, StaffGate, useAct } from "../components/StaffGate";
 import { useLive } from "../live";
@@ -54,7 +54,8 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
   const on = h.state === "on";
   const busy = h.state === "starting" || h.state === "stopping";
   const canHear = h.box.listen || h.inputs.length > 0;
-  const preview = lastLines([...live.lines, ...(live.current ? [live.current] : [])].map((c) => c.text).join(" "), 48, 2);
+  const scale = captionScale(h.style);
+  const preview = lastLines([...live.lines, ...(live.current ? [live.current] : [])].map((c) => c.text).join(" "), Math.round(48 / scale), 2);
   const submitHint = (e: FormEvent) => {
     e.preventDefault();
     if (hint !== null) void save({ hint }, "Saved.").then(() => setHint(null));
@@ -100,7 +101,7 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
         {on && (
           <>
             <Meter level={level} />
-            <div className="preview" aria-live="polite">
+            <div className={`preview${h.style.caps ? " caps" : ""}`} style={{ ["--cap-scale" as string]: scale }} aria-live="polite">
               {preview.length ? preview.map((l, i) => <div key={i}>{l}</div>) : <span className="muted">Waiting for the host to speak…</span>}
             </div>
             <p className="small muted">
@@ -111,7 +112,7 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
             {h.note && <p className="small warn">{h.note}</p>}
             {h.skipped.length > 0 && (
               <p className="small warn">
-                Not showing on: {h.skipped.map((k) => `${h.tvs.find((t) => t.id === k.tv)?.name ?? k.tv} (${k.reason})`).join(", ")}
+                Not showing on: {h.skipped.map((k) => `${h.target?.tvs.find((t) => t.id === k.tv)?.name ?? (k.tv === "all" ? "the TVs" : k.tv)} (${k.reason})`).join(", ")}
               </p>
             )}
           </>
@@ -235,8 +236,6 @@ export function HostPage({ admin }: { admin: boolean }) {
   return <StaffGate title="Captions · staff">{(signOut, recheck) => <Host admin={admin} signOut={signOut} recheck={recheck} />}</StaffGate>;
 }
 
-const tvName = (h: HostState, id: string) => h.tvs.find((t) => t.id === id)?.name ?? id;
-
 /** Where captions show. The box decides (box 0.42.0): the venue's caption TVs, plus TVs showing a room whose host turned captions on. */
 function TvStatus({ h }: { h: HostState }) {
   if (!h.box.onBox) return <p className="muted small">Off a box: open this app's TV page (/tv) on a screen.</p>;
@@ -245,7 +244,7 @@ function TvStatus({ h }: { h: HostState }) {
   return (
     <>
       {h.target.tvs.length ? (
-        <p>Captions show on: {h.target.tvs.map((id) => tvName(h, id)).join(", ")}</p>
+        <p>Captions show on: {h.target.tvs.map((t) => t.name).join(", ")}</p>
       ) : (
         <p className="warn">No TV is set to show captions. The venue picks them under {where}.</p>
       )}

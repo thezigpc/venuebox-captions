@@ -7,7 +7,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { Server as IoServer } from "socket.io";
 import type { BarGames } from "@bargames/sdk/server";
 import { adminRouter, createAdminAuth, createJsonStore, serveSpa, type AdminAuth } from "@bargames/gamekit/server";
-import { DEFAULT_NAME, type HostState, type PublicState, type TvChoice } from "@captions/shared";
+import { DEFAULT_NAME, type VenueStyle, type HostState, type PublicState } from "@captions/shared";
 import { BoxInputs } from "./audio/box.js";
 import { FileInputs } from "./audio/file.js";
 import type { InputProvider } from "./audio/types.js";
@@ -77,7 +77,21 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
 
   const boxCaptions = new BoxCaptions(bg, o.now);
   let session!: Session;
-  const pages = new PageCaptions(io.of("/live"), () => store.settings.phones, () => ({ on: session?.state === "on", name: cachedName }));
+  // The venue's caption style (box 0.42.0): read with the staff status line and every 15 s, so
+  // the app's own TV page matches the box's bar when the venue changes it.
+  let style: VenueStyle = {};
+  const pages = new PageCaptions(io.of("/live"), () => store.settings.phones, () => ({ on: session?.state === "on", name: cachedName, style }));
+  async function readTarget() {
+    const t = await boxCaptions.target();
+    if (t && JSON.stringify(t.style) !== JSON.stringify(style)) {
+      style = t.style;
+      pages.pushState();
+    }
+    return t;
+  }
+  const styleTimer = boxCaptions.available ? setInterval(() => void readTarget(), 15_000) : null;
+  styleTimer?.unref?.();
+  void readTarget();
 
   session = new Session({
     input,
@@ -101,17 +115,8 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
   });
   session.on("level", (l) => staff.volatile.emit("level", l));
 
-  async function tvChoices(): Promise<TvChoice[]> {
-    if (!bg.connected) return [];
-    try {
-      return (await bg.tvs()).map((t) => ({ id: t.id, name: t.name }));
-    } catch {
-      return [];
-    }
-  }
-
   async function hostState(): Promise<HostState> {
-    const [inputs, tvs, target] = await Promise.all([input().inputs(), tvChoices(), boxCaptions.target()]);
+    const [inputs, t] = await Promise.all([input().inputs(), readTarget()]);
     return {
       name: await refreshName(),
       state: session.state,
@@ -122,8 +127,8 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
       settings: store.settings,
       box: { onBox: bg.connected, listen: boxInputs.available, show: boxCaptions.available },
       inputs,
-      tvs,
-      target,
+      target: t && { tvs: t.tvs, following: t.following },
+      style,
       note: session.note,
       source: session.source,
       engine: session.engine,
@@ -147,7 +152,7 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
     "/api/config",
     safe(async (_req, res) => {
       res.set("Cache-Control", "no-cache");
-      const body: PublicState = { name: await refreshName(), on: session.state === "on", phones: store.settings.phones };
+      const body: PublicState = { name: await refreshName(), on: session.state === "on", phones: store.settings.phones, style };
       res.json(body);
     }),
   );
@@ -212,6 +217,7 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
     session,
     attach: (server) => void io.attach(server),
     close: async () => {
+      if (styleTimer) clearInterval(styleTimer);
       await session.stop();
       io.close();
     },

@@ -17,7 +17,7 @@ describe("standalone, no microphone", () => {
 
   test("health, config and the staff API's lock", async () => {
     assert.equal((await t.get("/health")).status, 200);
-    assert.deepEqual(await (await t.get("/api/config")).json(), { name: "Captions", on: false, phones: false });
+    assert.deepEqual(await (await t.get("/api/config")).json(), { name: "Captions", on: false, phones: false, style: {} });
     for (const p of ["/api/admin/host"]) assert.equal((await t.get(p)).status, 401);
     assert.equal((await t.send("POST", "/api/admin/start", {})).status, 401);
   });
@@ -51,8 +51,8 @@ describe("on a box with a microphone and the caption bar", () => {
     assert.equal(h.name, "Captions (box)");
     assert.deepEqual(h.box, { onBox: true, listen: true, show: true });
     assert.deepEqual(h.inputs.map((i) => i.name), ["Mixer line in", "Wireless mic"]);
-    assert.deepEqual(h.tvs, [{ id: "tv1", name: "Bar TV" }]);
-    assert.deepEqual(h.target, { tvs: ["tv1"], following: false });
+    assert.deepEqual(h.target, { tvs: [{ id: "tv1", name: "Bar TV" }], following: false });
+    assert.deepEqual(h.style, {});
   });
 
   test("speech becomes a caption on the TVs; Stop clears it and closes the microphone", async () => {
@@ -134,6 +134,20 @@ describe("on a box with a microphone and the caption bar", () => {
     box.say(Buffer.concat([pcm(1.2, true), pcm(1, false)]));
     await until(async () => /No TV is set/.test((await t.call<HostState>("GET", "/host")).note), "the note");
     box.captionTvs = ["tv1"];
+  });
+
+  test("the venue's caption style reaches the staff preview and the TV page", async () => {
+    box.style = { caps: true, size: "large" };
+    const tv = ioClient(t.url + "/live", { transports: ["websocket"] });
+    const states: { style?: unknown }[] = [];
+    tv.on("state", (s: { style?: unknown }) => states.push(s));
+    await new Promise<void>((r) => tv.on("connect", () => r()));
+    assert.deepEqual((await t.call<HostState>("GET", "/host")).style, { caps: true, size: "large" });
+    await until(() => states.some((s) => JSON.stringify(s.style) === '{"caps":true,"size":"large"}'), "the style pushed to the TV page");
+    assert.deepEqual(((await (await t.get("/api/config")).json()) as { style: unknown }).style, { caps: true, size: "large" });
+    tv.close();
+    box.style = {};
+    await t.call("GET", "/host");
   });
 
   test("an input another app holds: staff can take it over", async () => {

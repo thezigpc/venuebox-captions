@@ -214,7 +214,7 @@ label.check input {
   border-radius: calc(var(--radius) * 0.6);
   padding: 0.8rem 1rem;
   min-height: 4.2rem;
-  font-size: 1.2rem;
+  font-size: calc(1.2rem * var(--cap-scale, 1));
   line-height: 1.35;
   font-weight: 600;
 }
@@ -269,11 +269,16 @@ label.check input {
   color: #fff;
   border-radius: 1.2vh;
   padding: 1.6vh 2.4vh;
-  font-size: 5.6vh;
+  font-size: calc(5.6vh * var(--cap-scale, 1));
   line-height: 1.25;
   font-weight: 700;
   text-align: center;
   text-shadow: 0 0.2vh 0.4vh #000;
+}
+
+/* The venue's caption style: ALL CAPS. */
+.caps {
+  text-transform: uppercase;
 }
 
 /* ------------------------------------------------------------ phones */

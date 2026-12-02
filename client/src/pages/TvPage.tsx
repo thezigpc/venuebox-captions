@@ -5,7 +5,7 @@
 
 import { useEffect } from "react";
 import { tableMode, watchCaptions } from "@bargames/sdk/client";
-import { lastLines } from "@captions/shared";
+import { captionScale, lastLines } from "@captions/shared";
 import { useLive } from "../live";
 import { useVenue } from "../useVenue";
 
@@ -20,7 +20,9 @@ export function TvPage() {
   useEffect(() => watchCaptions(() => undefined), []);
 
   const text = [...live.lines, ...(live.current ? [live.current] : [])].map((c) => c.text).join(" ");
-  const lines = lastLines(text, 42, 2);
+  // The venue's caption style: bigger text fits fewer characters on a line.
+  const scale = captionScale(live.style);
+  const lines = lastLines(text, Math.round(42 / scale), 2);
 
   return (
     <div className="tv">
@@ -31,7 +33,7 @@ export function TvPage() {
         </div>
       )}
       {live.on && lines.length > 0 && (
-        <div className="tv-bar" aria-live="polite">
+        <div className={`tv-bar${live.style.caps ? " caps" : ""}`} style={{ ["--cap-scale" as string]: scale }} aria-live="polite">
           {lines.map((l, i) => (
             <div key={i} className="tv-line">
               {l}
