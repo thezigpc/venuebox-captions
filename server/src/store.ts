@@ -10,10 +10,6 @@ const ID_RE = /^[\w:.\-]{1,120}$/;
 export function cleanSettings(patch: Partial<Record<keyof Settings, unknown>>, base: Settings = DEFAULT_SETTINGS): Settings {
   const s: Settings = { ...base };
   if ("input" in patch) s.input = typeof patch.input === "string" && ID_RE.test(patch.input) ? patch.input : null;
-  if ("tvs" in patch) {
-    const t = patch.tvs;
-    s.tvs = t === "all" ? "all" : Array.isArray(t) ? [...new Set(t.filter((x): x is string => typeof x === "string" && ID_RE.test(x)))].slice(0, 64) : s.tvs;
-  }
   if (typeof patch.hint === "string") s.hint = patch.hint.slice(0, 1000);
   if (typeof patch.bingo === "boolean") s.bingo = patch.bingo;
   if (typeof patch.phones === "boolean") s.phones = patch.phones;

@@ -111,7 +111,7 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
   }
 
   async function hostState(): Promise<HostState> {
-    const [inputs, tvs] = await Promise.all([input().inputs(), tvChoices()]);
+    const [inputs, tvs, target] = await Promise.all([input().inputs(), tvChoices(), boxCaptions.target()]);
     return {
       name: await refreshName(),
       state: session.state,
@@ -123,6 +123,8 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
       box: { onBox: bg.connected, listen: boxInputs.available, show: boxCaptions.available },
       inputs,
       tvs,
+      target,
+      note: session.note,
       source: session.source,
       engine: session.engine,
       delayMs: session.delayMs,

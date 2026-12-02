@@ -4,7 +4,7 @@
 
 import type { Namespace } from "socket.io";
 import type { Caption } from "@captions/shared";
-import type { CaptionSink, ShowResult } from "./types.js";
+import type { CaptionSink } from "./types.js";
 
 export class PageCaptions implements CaptionSink {
   private current: Caption | null = null;
@@ -31,10 +31,10 @@ export class PageCaptions implements CaptionSink {
     return this.phonesAllowed() ? ["tvs", "phones"] : ["tvs"];
   }
 
-  async show(c: Caption): Promise<ShowResult> {
+  async show(c: Caption): Promise<null> {
     this.current = c;
     this.ns.to(this.rooms()).emit("caption", c);
-    return { skipped: [] };
+    return null;
   }
 
   async clear(): Promise<void> {

@@ -34,6 +34,8 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
   source = "";
   engine: { name: string; model: string } | null = null;
   skipped: { tv: string; reason: string }[] = [];
+  /** The box's note when it showed nothing ("No TV is set to show captions…"). */
+  note = "";
   private delays: number[] = [];
   private input: AudioIn | null = null;
   private tr: Transcriber | null = null;
@@ -62,6 +64,7 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
     this.problem = "";
     this.takeOver = false;
     this.skipped = [];
+    this.note = "";
     this.delays = [];
     this.set("starting");
     const s = this.d.settings();
@@ -164,12 +167,14 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
     if (final) this.shownPartial.delete(m.id);
     else this.shownPartial.add(m.id);
     const c: Caption = { id: m.id, text, final, at: this.now() };
-    const tvs = this.d.settings().tvs;
     for (const sink of this.d.sinks) {
-      void sink.show(c, tvs).then((r) => {
-        if (r.skipped.length || this.skipped.length) {
-          const changed = JSON.stringify(r.skipped) !== JSON.stringify(this.skipped);
+      void sink.show(c).then((r) => {
+        if (!r) return;
+        const note = r.note ?? "";
+        if (r.skipped.length || this.skipped.length || note !== this.note) {
+          const changed = note !== this.note || JSON.stringify(r.skipped) !== JSON.stringify(this.skipped);
           this.skipped = r.skipped;
+          this.note = note;
           if (changed) this.emit("change");
         }
       });
@@ -196,8 +201,7 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
     await input?.stop().catch(() => undefined);
     await tr?.stop().catch(() => undefined);
     tr?.removeAllListeners();
-    const tvs = this.d.settings().tvs;
-    await Promise.all(this.d.sinks.map((s) => s.clear(tvs).catch(() => undefined)));
+    await Promise.all(this.d.sinks.map((s) => s.clear().catch(() => undefined)));
     this.shownPartial.clear();
     this.problem = problem;
     this.startedAt = null;

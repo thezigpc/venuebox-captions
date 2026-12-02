@@ -52,10 +52,11 @@ describe("on a box with a microphone and the caption bar", () => {
     assert.deepEqual(h.box, { onBox: true, listen: true, show: true });
     assert.deepEqual(h.inputs.map((i) => i.name), ["Mixer line in", "Wireless mic"]);
     assert.deepEqual(h.tvs, [{ id: "tv1", name: "Bar TV" }]);
+    assert.deepEqual(h.target, { tvs: ["tv1"], following: false });
   });
 
   test("speech becomes a caption on the TVs; Stop clears it and closes the microphone", async () => {
-    await t.call("PUT", "/settings", { input: "usb:2", tvs: ["tv1"] });
+    await t.call("PUT", "/settings", { input: "usb:2" });
     await t.call("POST", "/start");
     assert.deepEqual(box.listens.at(-1), { input: "usb:2", sampleRate: 16000, channels: 1, format: "s16le" });
     assert.deepEqual(box.events, []); // the box emits captions_on itself
@@ -68,7 +69,7 @@ describe("on a box with a microphone and the caption bar", () => {
     await until(() => box.shows.some((s) => s.final), "a final caption");
     const fin = box.shows.find((s) => s.final)!;
     assert.match(fin.text, /^Speech for 2\.\d seconds\.$/);
-    assert.deepEqual(fin.tvs, ["tv1"]);
+    assert.equal(fin.tvs, undefined); // the box decides the TVs
     assert.notEqual((await t.call<HostState>("GET", "/host")).delayMs, null);
 
     const clears = box.clears;
@@ -87,7 +88,6 @@ describe("on a box with a microphone and the caption bar", () => {
   });
 
   test("the TVs and the app's own TV page get the same caption", async () => {
-    await t.call("PUT", "/settings", { tvs: "all" });
     const tv = ioClient(t.url + "/live", { transports: ["websocket"] });
     const got: Caption[] = [];
     tv.on("caption", (c: Caption) => got.push(c));
@@ -95,7 +95,6 @@ describe("on a box with a microphone and the caption bar", () => {
     await t.call("POST", "/start");
     box.say(Buffer.concat([pcm(1.2, true), pcm(1, false)]));
     await until(() => got.some((c) => c.final), "the page's caption");
-    assert.equal(box.shows.find((s) => s.final)!.tvs, undefined); // all TVs
     assert.equal(got.find((c) => c.final)!.text, box.shows.find((s) => s.final)!.text);
     tv.close();
   });
@@ -126,6 +125,15 @@ describe("on a box with a microphone and the caption bar", () => {
     box.say(Buffer.concat([pcm(1.2, true), pcm(1, false)]));
     await until(async () => (await t.call<HostState>("GET", "/host")).skipped.length === 1, "skipped");
     box.skip = [];
+  });
+
+  test("no TV set to show captions: staff see the box's note", async () => {
+    box.captionTvs = [];
+    assert.deepEqual((await t.call<HostState>("GET", "/host")).target, { tvs: [], following: false });
+    await t.call("POST", "/start");
+    box.say(Buffer.concat([pcm(1.2, true), pcm(1, false)]));
+    await until(async () => /No TV is set/.test((await t.call<HostState>("GET", "/host")).note), "the note");
+    box.captionTvs = ["tv1"];
   });
 
   test("an input another app holds: staff can take it over", async () => {
@@ -186,9 +194,9 @@ describe("development test file as the microphone", () => {
 });
 
 test("settings from outside are cleaned", () => {
-  const s = cleanSettings({ input: "../../x y", tvs: ["tv1", 3, "tv1", "a b"] as unknown as string[], endpointMs: 99999, autoOffHours: -3, hint: "x".repeat(5000), bingo: "yes" as unknown as boolean });
+  const s = cleanSettings({ input: "../../x y", tvs: ["tv1"], endpointMs: 99999, autoOffHours: -3, hint: "x".repeat(5000), bingo: "yes" } as Parameters<typeof cleanSettings>[0]);
   assert.equal(s.input, null);
-  assert.deepEqual(s.tvs, ["tv1"]);
+  assert.equal("tvs" in s, false); // 0.1.2's TV choice is dropped: the box decides
   assert.equal(s.endpointMs, 1500);
   assert.equal(s.autoOffHours, 0);
   assert.equal(s.hint.length, 1000);

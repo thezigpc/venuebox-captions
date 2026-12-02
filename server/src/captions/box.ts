@@ -1,5 +1,7 @@
-// The box draws the caption bar on its TVs: bg.captions (SDK 0.28.0, box 0.40.0). Keeps to
-// about 5 updates a second (the box coalesces faster ones anyway); a final is never dropped.
+// The box draws the caption bar on its TVs: bg.captions (SDK 0.28.0, box 0.40.0). Since box
+// 0.42.0 the box decides which TVs (the venue's "Where captions show", plus TVs showing a room
+// whose host turned captions on); we send every line to all of them. Keeps to about 5 updates
+// a second (the box coalesces faster ones anyway); a final is never dropped.
 
 import { AudioError, type BarGames } from "@bargames/sdk/server";
 import type { Caption } from "@captions/shared";
@@ -7,7 +9,7 @@ import type { CaptionSink, ShowResult } from "./types.js";
 
 export class BoxCaptions implements CaptionSink {
   private lastAt = 0;
-  private lastSkipped: ShowResult["skipped"] = [];
+  private last: ShowResult = { skipped: [] };
 
   constructor(
     private readonly bg: BarGames,
@@ -18,14 +20,25 @@ export class BoxCaptions implements CaptionSink {
     return this.bg.captions.onBox;
   }
 
-  async show(c: Caption, tvs: "all" | string[]): Promise<ShowResult> {
-    if (!this.available || !c.text.trim()) return { skipped: this.lastSkipped };
+  /** Where the box puts captions now, for the staff page. null when it doesn't say. */
+  async target(): Promise<{ tvs: string[]; following: boolean } | null> {
+    if (!this.available) return null;
+    try {
+      const t = await this.bg.captions.target();
+      return { tvs: t.tvs ?? [], following: Boolean(t.following) };
+    } catch {
+      return null;
+    }
+  }
+
+  async show(c: Caption): Promise<ShowResult> {
+    if (!this.available || !c.text.trim()) return this.last;
     const t = this.now();
-    if (!c.final && t - this.lastAt < 200) return { skipped: this.lastSkipped };
+    if (!c.final && t - this.lastAt < 200) return this.last;
     this.lastAt = t;
     try {
-      const r = await this.bg.captions.show({ text: c.text, final: c.final, ...(tvs === "all" ? {} : { tvs }) });
-      this.lastSkipped = r.skipped ?? [];
+      const r = await this.bg.captions.show({ text: c.text, final: c.final });
+      this.last = { skipped: r.skipped ?? [], ...(r.note ? { note: r.note } : {}) };
     } catch (err) {
       const status = err instanceof AudioError ? err.status : (err as { status?: number }).status;
       const reason =
@@ -34,14 +47,14 @@ export class BoxCaptions implements CaptionSink {
           : status === 409
             ? "Another app is showing captions on the TVs right now."
             : "The box didn't take the caption.";
-      this.lastSkipped = [{ tv: "all", reason }];
+      this.last = { skipped: [{ tv: "all", reason }] };
     }
-    return { skipped: this.lastSkipped };
+    return this.last;
   }
 
-  async clear(tvs: "all" | string[]): Promise<void> {
-    this.lastSkipped = [];
+  async clear(): Promise<void> {
+    this.last = { skipped: [] };
     if (!this.available) return;
-    await this.bg.captions.clear(tvs === "all" ? undefined : tvs).catch(() => undefined);
+    await this.bg.captions.clear().catch(() => undefined);
   }
 }

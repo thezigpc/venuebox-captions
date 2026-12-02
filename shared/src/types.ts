@@ -14,8 +14,6 @@ export interface Caption {
 export interface Settings {
   /** The box input to listen on; null = the venue's default input. */
   input: string | null;
-  /** Which TVs show the bar: "all" (every TV the box shows a page on) or display ids. */
-  tvs: "all" | string[];
   /** Vocabulary hint: names and words to get right, comma-separated. */
   hint: string;
   /** Bingo calls written "B-12", with the column letter fixed from the number. */
@@ -32,7 +30,6 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   input: null,
-  tvs: "all",
   hint: "",
   bingo: true,
   autoOffHours: 4,
@@ -80,7 +77,15 @@ export interface HostState {
   settings: Settings;
   box: BoxAbilities;
   inputs: InputChoice[];
+  /** The box's TVs (names for the lists below). */
   tvs: TvChoice[];
+  /**
+   * Where the box puts captions (box 0.42.0 decides: TVs the venue switched on, plus TVs
+   * showing a room whose host turned captions on). null off a box or when it didn't answer.
+   */
+  target: { tvs: string[]; following: boolean } | null;
+  /** The box's note when it showed nothing ("No TV is set to show captions…"). */
+  note: string;
   /** Where the audio comes from right now ("USB line in", "Test file"). */
   source: string;
   engine: { name: string; model: string } | null;

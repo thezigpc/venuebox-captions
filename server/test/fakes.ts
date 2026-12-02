@@ -63,6 +63,8 @@ export interface FakeBox {
   busyInput: string | null;
   /** Another app is captioning: show answers 409. */
   captionsBusy: boolean;
+  /** The TVs the box puts captions on (box 0.42.0: the venue decides). */
+  captionTvs: string[];
 }
 
 export function fakeBox(): FakeBox {
@@ -82,6 +84,7 @@ export function fakeBox(): FakeBox {
     skip: [],
     busyInput: null,
     captionsBusy: false,
+    captionTvs: ["tv1"],
     say(p) {
       for (let i = 0; i < p.length; i += 3200) queue.push(p.subarray(i, i + 3200));
       wake?.();
@@ -123,8 +126,10 @@ export function fakeBox(): FakeBox {
       show: async (o: { text: string; final: boolean; tvs?: string[] }) => {
         if (f.captionsBusy) throw new AudioError(409, "Karaoke is showing captions");
         f.shows.push(o);
-        return { shown: ["tv1"], skipped: f.skip };
+        if (!f.captionTvs.length) return { shown: [], skipped: [], note: "No TV is set to show captions." };
+        return { shown: f.captionTvs, skipped: f.skip };
       },
+      target: async () => ({ tvs: f.captionTvs, active: false }),
       clear: async () => void f.clears++,
     },
   });

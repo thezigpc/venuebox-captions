@@ -1,6 +1,6 @@
 # Bar Games integration: Captions (app)
 
-**Level 2, `kind: "app"`, SDK 0.28.1 (box 0.40.0), game kit 0.10.6.** No rooms, commands or
+**Level 2, `kind: "app"`, SDK 0.29.0 (box 0.42.0), game kit 0.10.6.** No rooms, commands or
 events of our own: the box sends `captions_on` / `captions_off` itself, without text.
 
 ## Manifest
@@ -22,8 +22,14 @@ and named on the same page.
 | Need | API | In the app |
 |---|---|---|
 | Microphone | `bg.audio.inputs()`, `bg.audio.listen({ input?, sampleRate: 16000, channels: 1, format: "s16le", replace? })` → `{ id, input, stream, stop(), ended }` | `server/src/audio/box.ts` |
-| Caption bar on TVs | `bg.captions.show({ text, final, tvs? })` → `{ shown, skipped }`, `bg.captions.clear(tvs?)` | `server/src/captions/box.ts` |
+| Caption bar on TVs | `bg.captions.show({ text, final })` → `{ shown, skipped, note? }`, `bg.captions.clear()`, `bg.captions.target()` → `{ tvs, following?, active }` | `server/src/captions/box.ts` |
 | Our own /tv page | `watchCaptions(() => {})` (manifest `captions.place`): the box leaves its bar off that page | `client/src/pages/TvPage.tsx` |
+
+**Which TVs (box 0.42.0):** the box decides: the TVs the venue switched on (Settings →
+Connected devices → "Where captions show", or a scene step) plus TVs showing a room whose host
+turned captions on. The app sends no `tvs` and has no TV picker; the staff page lists the TVs
+from `target()` and shows the box's `note` when no TV is set. The venue's caption style
+(`caps`, `size`) is drawn by the box.
 
 Errors are `AudioError` with `.status`, each shown to staff in plain words:
 - listen 403 (not allowed), 404 (input gone), 409 (another app holds the input: staff get a

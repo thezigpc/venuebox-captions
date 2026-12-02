@@ -55,7 +55,6 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
   const busy = h.state === "starting" || h.state === "stopping";
   const canHear = h.box.listen || h.inputs.length > 0;
   const preview = lastLines([...live.lines, ...(live.current ? [live.current] : [])].map((c) => c.text).join(" "), 48, 2);
-  const tvsChosen = s.tvs === "all" ? null : new Set(s.tvs);
   const submitHint = (e: FormEvent) => {
     e.preventDefault();
     if (hint !== null) void save({ hint }, "Saved.").then(() => setHint(null));
@@ -109,6 +108,7 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
               {h.engine && <>{h.engine.model} · </>}
               {h.offAt ? <>turns itself off at {time(h.offAt)}</> : <>stays on until you stop it</>}
             </p>
+            {h.note && <p className="small warn">{h.note}</p>}
             {h.skipped.length > 0 && (
               <p className="small warn">
                 Not showing on: {h.skipped.map((k) => `${h.tvs.find((t) => t.id === k.tv)?.name ?? k.tv} (${k.reason})`).join(", ")}
@@ -146,32 +146,7 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
 
       <section className="card">
         <h2>TVs</h2>
-        {h.tvs.length === 0 ? (
-          <p className="muted small">{h.box.onBox ? "The box has no TVs set up." : "Off a box: open this app's TV page (/tv) on a screen."}</p>
-        ) : (
-          <>
-            <label className="check">
-              <input type="checkbox" checked={s.tvs === "all"} onChange={(e) => void save({ tvs: e.target.checked ? "all" : h.tvs.map((t) => t.id) })} />
-              Every TV
-            </label>
-            {s.tvs !== "all" &&
-              h.tvs.map((t) => (
-                <label key={t.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={tvsChosen!.has(t.id)}
-                    onChange={(e) => {
-                      const next = new Set(tvsChosen);
-                      if (e.target.checked) next.add(t.id);
-                      else next.delete(t.id);
-                      void save({ tvs: [...next] });
-                    }}
-                  />
-                  {t.name}
-                </label>
-              ))}
-          </>
-        )}
+        <TvStatus h={h} />
       </section>
 
       <section className="card">
@@ -258,4 +233,26 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
 export function HostPage({ admin }: { admin: boolean }) {
   useVenue();
   return <StaffGate title="Captions · staff">{(signOut, recheck) => <Host admin={admin} signOut={signOut} recheck={recheck} />}</StaffGate>;
+}
+
+const tvName = (h: HostState, id: string) => h.tvs.find((t) => t.id === id)?.name ?? id;
+
+/** Where captions show. The box decides (box 0.42.0): the venue's caption TVs, plus TVs showing a room whose host turned captions on. */
+function TvStatus({ h }: { h: HostState }) {
+  if (!h.box.onBox) return <p className="muted small">Off a box: open this app's TV page (/tv) on a screen.</p>;
+  if (!h.target) return <p className="muted small">The box didn't say which TVs show captions.</p>;
+  const where = "box Settings → Connected devices → Where captions show";
+  return (
+    <>
+      {h.target.tvs.length ? (
+        <p>Captions show on: {h.target.tvs.map((id) => tvName(h, id)).join(", ")}</p>
+      ) : (
+        <p className="warn">No TV is set to show captions. The venue picks them under {where}.</p>
+      )}
+      <p className="small muted">
+        {h.target.following ? "Includes the TVs showing a game whose host turned captions on. " : ""}
+        To change the TVs, use {where}.
+      </p>
+    </>
+  );
 }
