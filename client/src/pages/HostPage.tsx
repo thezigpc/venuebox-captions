@@ -86,11 +86,16 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
           </button>
         )}
         {h.problem && <p className="error">{h.problem}</p>}
-        {!canHear && (
+        {!on && !busy && h.takeOver && (
+          <button onClick={() => void act(() => api.start(true), "Captions are on.")}>
+            Use it anyway (stops the other app's listening)
+          </button>
+        )}
+        {!canHear && <p className="muted">Captions need a Venuebox with a microphone input.</p>}
+        {h.box.onBox && h.inputs.length === 0 && (
           <p className="muted">
-            {h.box.onBox
-              ? "This box can't hear a microphone yet. It needs box 0.40.0 or later, with a USB sound input plugged in."
-              : "Captions need a Venuebox with a microphone input."}
+            The box has no microphone input set up yet. Plug a USB sound card (from the mixer) into the box and name it under
+            Settings → Connected devices.
           </p>
         )}
         {on && (
@@ -112,7 +117,7 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
           </>
         )}
         {h.box.onBox && !h.box.show && (
-          <p className="small muted">This box can't draw captions over other apps yet (box 0.40.0). Put this app's TV page on a TV to show them.</p>
+          <p className="small muted">This box can't draw captions over other apps. Put this app's TV page on a TV to show them.</p>
         )}
       </section>
 
@@ -128,6 +133,7 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
                   {i.name}
                   {i.default ? " (default)" : ""}
                   {i.available ? "" : " (not connected)"}
+                  {i.busy ? " (another app is using it)" : ""}
                 </option>
               ))}
             </select>

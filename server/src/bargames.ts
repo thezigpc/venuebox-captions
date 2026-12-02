@@ -1,5 +1,5 @@
 // The app's single connection to a Bar Games box. Off a box every call is a no-op.
-// Level 2: no rooms or commands; x-captions-on / x-captions-off events (never any text).
+// Level 2: no rooms, commands or events of our own (the box sends captions_on / captions_off).
 
 import { createBarGames, type BarGames } from "@bargames/sdk/server";
 import { log } from "@bargames/gamekit/server";

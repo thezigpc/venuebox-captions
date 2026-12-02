@@ -1,34 +1,37 @@
 # Bar Games integration: Captions (app)
 
-**Level 2, `kind: "app"`, SDK 0.27.0 (0.28.0 when it ships), game kit 0.10.6.** No rooms or
-commands; `x-captions-on` / `x-captions-off` events, which never carry text.
+**Level 2, `kind: "app"`, SDK 0.28.0 (box 0.40.0), game kit 0.10.6.** No rooms, commands or
+events of our own: the box sends `captions_on` / `captions_off` itself, without text.
 
 ## Manifest
 `bargames.json`: id `captions`, port 3014, routes player `/` (phones, when staff allow it),
 table `/tv` (a TV given over to captions), host `/host` (Start/Stop, input, TVs, words),
-admin `/admin` (the same plus settings), `routing.basePath`, `network.internet: false` (the
-model is in the image), 1g, 3 CPUs. `npx bargames validate .` passes with the expected
-"image not pinned by digest" warning.
+admin `/admin` (the same plus settings), `routing.basePath`, `"audio": { "listen": true }`,
+`"captions": { "show": true, "place": true }`, `network.internet: false` (the model is in the
+image), 1g, 3 CPUs. `npx bargames validate .` passes with the expected "image not pinned by
+digest" warning.
 
-## Platform APIs (SDK 0.28.0 / box 0.40.0, agreed with GameBroker 2026-12-01)
+## The venue allows it
+Settings → Connected devices → "Apps that listen or show captions": two checkboxes for
+Captions, "Hear the microphone" and "Show captions on the TVs". Until they're ticked, Start
+says which one is missing (listen 403) and staff see "hasn't allowed … show captions" next to
+the TVs (show 403). The microphone input itself (a USB sound card from the mixer) is plugged in
+and named on the same page.
+
+## Platform APIs (SDK 0.28.0)
 | Need | API | In the app |
 |---|---|---|
-| Microphone | `"audio": { "listen": true }`, `bg.audio.inputs()`, `bg.audio.listen({ input?, sampleRate: 16000, channels: 1, format: "s16le" })` → `{ id, input, stream, stop(), ended }` | `server/src/audio/box.ts` |
-| Caption bar on TVs | `"captions": { "show": true }`, `bg.captions.show({ text, final, tvs? })` → `{ shown, skipped }`, `bg.captions.clear(tvs?)` | `server/src/captions/box.ts` |
-| Games place captions | `"captions": { "place": true }`, client `watchCaptions(cb)` | Bingo's side; we declare `place` for our own /tv |
+| Microphone | `bg.audio.inputs()`, `bg.audio.listen({ input?, sampleRate: 16000, channels: 1, format: "s16le", replace? })` → `{ id, input, stream, stop(), ended }` | `server/src/audio/box.ts` |
+| Caption bar on TVs | `bg.captions.show({ text, final, tvs? })` → `{ shown, skipped }`, `bg.captions.clear(tvs?)` | `server/src/captions/box.ts` |
+| Our own /tv page | `watchCaptions(() => {})` (manifest `captions.place`): the box leaves its bar off that page | `client/src/pages/TvPage.tsx` |
 
-Until 0.28.0 is vendored both are feature-detected: on today's boxes Start says "needs box
-0.40.0", and staff are told to put the app's TV page on a TV. Tests use a fake box with the
-agreed shapes (`server/test/fakes.ts`).
+Errors are `AudioError` with `.status`, each shown to staff in plain words:
+- listen 403 (not allowed), 404 (input gone), 409 (another app holds the input: staff get a
+  "Use it anyway" button, which starts again with `replace: true`), 503 (sound service down);
+- show 403 (not allowed), 409 (another app is captioning), shown under "skipped TVs".
 
-## Events
-| Event | Data |
-|---|---|
-| `x-captions-on` | none |
-| `x-captions-off` | none |
-
-On box 0.40.0+ (where `bg.captions` exists) the app sends neither: core emits the standard
-`captions_on` / `captions_off` itself, also without text.
+`ended` reasons: `disconnected` and `error` stop captions with the box's message, `replaced`
+says another app took the microphone.
 
 ## `npx bargames check` (SDK 0.27.0 mock box, `--base /captions`, 2026-12-01)
 ```
@@ -40,6 +43,15 @@ captions@0.1.0 · level 2 · http://127.0.0.1:3014
 ✓ TV view (routes.table) /tv → 200
 all checks passed
 ```
+
+## SDK 0.28.0 mock box with `--mic-file` (2026-12-01, 0.1.1)
+`mock-box --base /captions --mic-file caller.wav` (the synthetic caller), faster-whisper
+base.en on the dev PC, driven by `server/test/tools/drive-live.ts` for 45 s: the box printed
+`captions_on (sent by the box)`, every line went to `bg.captions.show` → fake-bar, fake-patio
+("Under the B-12.", "O-71.", "Under the I-19." …), then `listen … ended: stopped` and
+`captions_off`. Median delay 0.99 s. `POST /__bargames/dev/listen/end?reason=disconnected`
+stopped captions with "The microphone input went away (unplugged?). The input was unplugged
+(mock)." The data dir held only `settings.json`; the app log had no caption text.
 
 ## End to end through the mock gateway (2026-12-01)
 `server/test/tools/drive-live.ts` against the app behind `mock-box --base /captions`, with

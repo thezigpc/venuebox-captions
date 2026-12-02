@@ -128,6 +128,32 @@ describe("on a box with a microphone and the caption bar", () => {
     box.skip = [];
   });
 
+  test("an input another app holds: staff can take it over", async () => {
+    await t.call("PUT", "/settings", { input: "usb:2" });
+    box.busyInput = "usb:2";
+    const r = await t.send("POST", "/api/admin/start", {}, t.token);
+    assert.equal(r.status, 409);
+    const body = (await r.json()) as { error: string; takeOver: boolean };
+    assert.match(body.error, /Karaoke is using Wireless mic/);
+    assert.equal(body.takeOver, true);
+    assert.equal((await t.call<HostState>("GET", "/host")).takeOver, true);
+    await t.call("POST", "/start", { replace: true });
+    assert.equal(box.listens.at(-1)!.replace, true);
+    const h = await t.call<HostState>("GET", "/host");
+    assert.equal(h.state, "on");
+    assert.equal(h.takeOver, false);
+    box.busyInput = null;
+    await t.call("PUT", "/settings", { input: null });
+  });
+
+  test("another app showing captions is shown to staff", async () => {
+    box.captionsBusy = true;
+    await t.call("POST", "/start");
+    box.say(Buffer.concat([pcm(1.2, true), pcm(1, false)]));
+    await until(async () => (await t.call<HostState>("GET", "/host")).skipped.some((s) => /Another app/.test(s.reason)), "skipped: busy");
+    box.captionsBusy = false;
+  });
+
   test("nothing but settings is ever written", async () => {
     await t.call("POST", "/start");
     box.say(Buffer.concat([pcm(1.2, true), pcm(1, false)]));

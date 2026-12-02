@@ -85,9 +85,6 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
     transcriber: () => new Transcriber(o.transcriber),
     settings: () => store.settings,
     family: () => familyContent(bg),
-    // Box 0.40.0+ emits the standard captions_on / captions_off itself (bg.captions); ours
-    // are only for boxes that can't draw the bar (the app's own TV page).
-    event: (type, data) => (boxCaptions.available ? undefined : bg.emit({ type, data })),
     now: o.now,
   });
   session.on("change", () => {
@@ -121,6 +118,7 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
       startedAt: session.startedAt,
       offAt: session.offAt,
       problem: session.problem,
+      takeOver: session.takeOver,
       settings: store.settings,
       box: { onBox: bg.connected, listen: boxInputs.available, show: boxCaptions.available },
       inputs,
@@ -163,9 +161,9 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
 
   admin.post(
     "/start",
-    safe(async (_req, res) => {
-      await session.start();
-      if (session.state !== "on") return void res.status(409).json({ error: session.problem || "Captions didn't start." });
+    safe(async (req, res) => {
+      await session.start({ replace: (req.body as { replace?: unknown } | undefined)?.replace === true });
+      if (session.state !== "on") return void res.status(409).json({ error: session.problem || "Captions didn't start.", takeOver: session.takeOver });
       res.json({ ok: true });
     }),
   );

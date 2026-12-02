@@ -16,7 +16,6 @@ export interface SessionDeps {
   settings: () => Settings;
   /** Mask swearing? (the venue's content level, read at each start) */
   family: () => Promise<boolean>;
-  event: (type: "x-captions-on" | "x-captions-off", data: Record<string, unknown>) => void;
   now?: () => number;
 }
 
@@ -31,6 +30,7 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
   startedAt: number | null = null;
   offAt: number | null = null;
   problem = "";
+  takeOver = false;
   source = "";
   engine: { name: string; model: string } | null = null;
   skipped: { tv: string; reason: string }[] = [];
@@ -56,18 +56,21 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
     this.emit("change");
   }
 
-  async start(): Promise<void> {
+  /** `replace`: take the input from another app (staff confirmed it). */
+  async start(o: { replace?: boolean } = {}): Promise<void> {
     if (this.state !== "off") return;
     this.problem = "";
+    this.takeOver = false;
     this.skipped = [];
     this.delays = [];
     this.set("starting");
     const s = this.d.settings();
     this.style = { bingo: s.bingo, family: await this.d.family(), words: hintWords(s.hint) };
     try {
-      this.input = await this.d.input().open(s.input);
+      this.input = await this.d.input().open(s.input, o.replace ?? false);
       this.source = this.input.label;
     } catch (err) {
+      this.takeOver = err instanceof InputError && err.busy;
       return this.fail(err instanceof InputError ? err.message : "The microphone didn't open.");
     }
     const tr = this.d.transcriber();
@@ -88,7 +91,6 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
     this.startedAt = this.now();
     this.armAutoOff(s);
     this.set("on");
-    this.d.event("x-captions-on", {});
     log.info("session", "captions on", { source: this.source, model: this.engine?.model });
     void this.pump(this.input, tr);
   }
@@ -203,7 +205,6 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
     this.source = "";
     this.set("off");
     if (wasOn) {
-      this.d.event("x-captions-off", {});
       log.info("session", "captions off", { why: problem ? "problem" : "staff" });
     }
   }

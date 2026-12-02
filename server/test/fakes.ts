@@ -7,7 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { BarGames } from "@bargames/sdk/server";
+import { AudioError, type BarGames } from "@bargames/sdk/server";
 import { createApp, type AppOptions, type CaptionsApp } from "../src/app.js";
 import { makeBarGames } from "../src/bargames.js";
 import type { EndReason } from "../src/audio/types.js";
@@ -59,6 +59,10 @@ export interface FakeBox {
   end(reason: EndReason, message?: string): void;
   contentLevel: "family" | "adult" | undefined;
   skip: { tv: string; reason: string }[];
+  /** Another app holds this input: listen answers 409 unless it passes replace. */
+  busyInput: string | null;
+  /** Another app is captioning: show answers 409. */
+  captionsBusy: boolean;
 }
 
 export function fakeBox(): FakeBox {
@@ -76,6 +80,8 @@ export function fakeBox(): FakeBox {
     events: [],
     contentLevel: "family",
     skip: [],
+    busyInput: null,
+    captionsBusy: false,
     say(p) {
       for (let i = 0; i < p.length; i += 3200) queue.push(p.subarray(i, i + 3200));
       wake?.();
@@ -95,6 +101,8 @@ export function fakeBox(): FakeBox {
         { id: "usb:2", name: "Wireless mic", kind: "usb", available: true, default: false },
       ],
       listen: async (o: Record<string, unknown>) => {
+        const input = (o.input as string) ?? "usb:1";
+        if (f.busyInput === input && !o.replace) throw new AudioError(409, "Karaoke is using Wireless mic");
         f.listens.push(o);
         queue = [];
         done = false;
@@ -105,13 +113,18 @@ export function fakeBox(): FakeBox {
             while (queue.length) yield queue.shift()!;
           }
         }
-        return { id: "l1", input: (o.input as string) ?? "usb:1", stream: stream(), stop: () => f.end("stopped"), ended };
+        return { id: "l1", input, stream: stream(), stop: async () => f.end("stopped"), ended };
       },
     },
   });
   Object.defineProperty(box, "captions", {
     value: {
-      show: async (o: { text: string; final: boolean; tvs?: string[] }) => (f.shows.push(o), { shown: ["tv1"], skipped: f.skip }),
+      onBox: true,
+      show: async (o: { text: string; final: boolean; tvs?: string[] }) => {
+        if (f.captionsBusy) throw new AudioError(409, "Karaoke is showing captions");
+        f.shows.push(o);
+        return { shown: ["tv1"], skipped: f.skip };
+      },
       clear: async () => void f.clears++,
     },
   });

@@ -31,7 +31,9 @@ help, not a record.
 ## Needs
 
 A Venuebox with box 0.40.0 or later: the box owns the microphone input and draws the caption
-bar over whatever the TVs show. On older boxes the app installs but can't hear anything yet.
+bar over whatever the TVs show. The venue allows Captions under Settings → Connected devices →
+"Apps that listen or show captions" (two checkboxes: hear the microphone, show captions on the
+TVs).
 
 ## Development
 

@@ -15,7 +15,15 @@ export interface InputProvider {
   /** Can this provider hear anything here? */
   readonly available: boolean;
   inputs(): Promise<InputChoice[]>;
-  open(input: string | null): Promise<AudioIn>;
+  /** `replace`: take the input from another app (staff confirmed). */
+  open(input: string | null, replace?: boolean): Promise<AudioIn>;
 }
 
-export class InputError extends Error {}
+export class InputError extends Error {
+  /** Another app is using the input; staff may take it over. */
+  readonly busy: boolean;
+  constructor(message: string, o: { busy?: boolean } = {}) {
+    super(message);
+    this.busy = o.busy ?? false;
+  }
+}

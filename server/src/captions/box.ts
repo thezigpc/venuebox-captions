@@ -1,20 +1,9 @@
-// The box draws the caption bar on its TVs: bg.captions (SDK 0.28.0, box 0.40.0).
-// Feature-detected like the inputs. Keeps to about 5 updates a second (the box coalesces
-// faster ones anyway); a final is never dropped.
+// The box draws the caption bar on its TVs: bg.captions (SDK 0.28.0, box 0.40.0). Keeps to
+// about 5 updates a second (the box coalesces faster ones anyway); a final is never dropped.
 
-import type { BarGames } from "@bargames/sdk/server";
+import { AudioError, type BarGames } from "@bargames/sdk/server";
 import type { Caption } from "@captions/shared";
 import type { CaptionSink, ShowResult } from "./types.js";
-
-interface CaptionsApi {
-  show(o: { text: string; final: boolean; tvs?: string[] }): Promise<{ shown: string[]; skipped: { tv: string; reason: string }[] }>;
-  clear(tvs?: string[]): Promise<unknown>;
-}
-
-export function captionsApi(bg: BarGames): CaptionsApi | null {
-  const c = (bg as unknown as { captions?: Partial<CaptionsApi> }).captions;
-  return bg.connected && c && typeof c.show === "function" && typeof c.clear === "function" ? (c as CaptionsApi) : null;
-}
 
 export class BoxCaptions implements CaptionSink {
   private lastAt = 0;
@@ -26,27 +15,33 @@ export class BoxCaptions implements CaptionSink {
   ) {}
 
   get available(): boolean {
-    return captionsApi(this.bg) !== null;
+    return this.bg.captions.onBox;
   }
 
   async show(c: Caption, tvs: "all" | string[]): Promise<ShowResult> {
-    const api = captionsApi(this.bg);
-    if (!api) return { skipped: [] };
+    if (!this.available || !c.text.trim()) return { skipped: this.lastSkipped };
     const t = this.now();
     if (!c.final && t - this.lastAt < 200) return { skipped: this.lastSkipped };
     this.lastAt = t;
     try {
-      const r = await api.show({ text: c.text, final: c.final, ...(tvs === "all" ? {} : { tvs }) });
+      const r = await this.bg.captions.show({ text: c.text, final: c.final, ...(tvs === "all" ? {} : { tvs }) });
       this.lastSkipped = r.skipped ?? [];
-    } catch {
-      this.lastSkipped = [{ tv: "all", reason: "The box didn't take the caption." }];
+    } catch (err) {
+      const status = err instanceof AudioError ? err.status : (err as { status?: number }).status;
+      const reason =
+        status === 403
+          ? "The venue hasn't allowed Captions to show captions on the TVs yet (box Settings → Connected devices)."
+          : status === 409
+            ? "Another app is showing captions on the TVs right now."
+            : "The box didn't take the caption.";
+      this.lastSkipped = [{ tv: "all", reason }];
     }
     return { skipped: this.lastSkipped };
   }
 
   async clear(tvs: "all" | string[]): Promise<void> {
-    const api = captionsApi(this.bg);
-    if (!api) return;
-    await api.clear(tvs === "all" ? undefined : tvs).catch(() => undefined);
+    this.lastSkipped = [];
+    if (!this.available) return;
+    await this.bg.captions.clear(tvs === "all" ? undefined : tvs).catch(() => undefined);
   }
 }

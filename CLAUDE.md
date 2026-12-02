@@ -26,7 +26,7 @@ The brief is BRIEF.md; the step 1 benchmark is in `bench/` (results: `docs/BENCH
 - **Never commit recordings** (`*.wav` etc. are gitignored; the repo is public), addresses,
   or logins. Test audio is synthetic (Windows TTS) until the host OKs a recording.
 
-## Code map (0.1.0, built 2026-12-01)
+## Code map (0.1.1, 2026-12-01)
 - `shared/src/text.ts`: `styleCaption` = filler drop ("Thank you." on silence) →
   `formatBingoCalls` ("Under the B, twelve" → "Under the B-12"; the number decides the
   column, so a misheard "D12" → "B-12"; a letter only counts right before the number, and
@@ -40,8 +40,9 @@ The brief is BRIEF.md; the step 1 benchmark is in `bench/` (results: `docs/BENCH
   speech before Whisper sees it. Engines: `faster-whisper` (int8, CPU), `echo` (tests).
 - `server/src/session.ts`: Start/Stop, auto-off, input end reasons → stop with a plain-words
   problem, styled captions to every sink, median delay of the last 20 lines.
-- `server/src/audio/`: `BoxInputs` (feature-detects `bg.audio.listen`), `FileInputs`.
-- `server/src/captions/`: `BoxCaptions` (feature-detects `bg.captions`; ≤5 partials/s, finals
+- `server/src/audio/`: `BoxInputs` (`bg.audio.listen`; 409 → staff may take the input over
+  with `replace: true`), `FileInputs`.
+- `server/src/captions/`: `BoxCaptions` (`bg.captions`; ≤5 partials/s, finals
   always), `PageCaptions` (socket.io `/live`: rooms `tvs` and `phones`; phones only when
   staff allow it).
 - `server/src/app.ts`: `/api/config`, `/api/admin/{host,start,stop,settings}` (kit
@@ -50,21 +51,21 @@ The brief is BRIEF.md; the step 1 benchmark is in `bench/` (results: `docs/BENCH
   settings).
 
 ## Platform
-- `bargames.json`: id `captions`, port 3014, `kind: app`, level 2, events `x-captions-on` /
-  `x-captions-off` (no text, ever), routes player `/`, table `/tv`, host `/host`, admin
+- `bargames.json`: id `captions`, port 3014, `kind: app`, level 2, no events (core emits
+  `captions_on` / `captions_off`, no text), `"audio": { "listen": true }`,
+  `"captions": { "show": true, "place": true }` (place: our /tv calls `watchCaptions` so the
+  box doesn't draw its bar over it), routes player `/`, table `/tv`, host `/host`, admin
   `/admin`, `basePath`, `network.internet: false` (the model is in the image), 1g, 3 CPUs.
-- **When SDK 0.28.0 lands** (GameBroker agreed 2026-12-01; box 0.40.0): vendor it, add
-  `"audio": { "listen": true }` and `"captions": { "show": true, "place": true }` (place:
-  so the box doesn't draw its bar over our own /tv page), drop the feature-detect casts in
-  `audio/box.ts` and `captions/box.ts` for the SDK's types, and drop `x-captions-on/off`
-  from the manifest: core emits the standard `captions_on` / `captions_off` itself (first
-  show after idle; clear, listen end or 60 s without a show), so the app already skips its
-  own events whenever `bg.captions` exists. Test with `mock-box --mic-file <wav>`.
-  GameBroker confirmed (2026-12-01): an app may declare both `show` and `place`; the bar
-  keeps 2 lines and fades 8 s after the last update; `inputs()` answers before the venue
-  approves listen; listen errors carry `.status` 403 / 404 / 409 (input busy) / 503
-  (broker unreachable), all mapped in `audio/box.ts`.
-- Vendored: `vendor/bargames-sdk-0.27.0.tgz` (GameBroker/integration), `vendor/bargames-gamekit-0.10.6.tgz`.
+- **SDK 0.28.0 / box 0.40.0** (vendored 2026-12-01; bg-box runs 0.40.0). The bar keeps 2
+  lines and fades 8 s after the last update; one app captions at a time (409); listen errors
+  are `AudioError` 403 / 404 / 409 / 503; `listen({ replace: true })` takes an input from
+  another app (not in SDK 0.28.0's `ListenOptions` type yet, so `audio/box.ts` widens it).
+  The venue allows the app under Settings → Connected devices → "Apps that listen or show
+  captions" (two checkboxes). Test with `mock-box --mic-file <wav>`;
+  `POST /__bargames/dev/listen/end?reason=disconnected` on the gateway ends the listen.
+- First install on bg-box waits for the user's OK (GameBroker does the install; send it the
+  repo URL).
+- Vendored: `vendor/bargames-sdk-0.28.0.tgz` (GameBroker/integration), `vendor/bargames-gamekit-0.10.6.tgz`.
   When changing them: update both package.json files and run `npm install` (lockfile).
 - **Mock box on this PC:** other sessions run mock boxes too. Check ports are free first
   (`netstat -ano | grep LISTEN`); stop only our own processes, by the PID on our port.
@@ -84,8 +85,9 @@ socket.io 4, Node 22, `node:test` via tsx (`npm test`); Python 3 for the worker
 and publish when the user or the box session asks.
 
 ## Not yet verified against the real thing
-- The box's microphone and caption APIs (box 0.40.0 isn't built yet): tested against a fake
-  box in `server/test/fakes.ts` with the shapes GameBroker agreed.
+- The box's microphone and caption APIs on the real box: tested against the SDK 0.28.0 mock box
+  and a fake in `server/test/fakes.ts`. bg-box has only the onboard "HDA Intel PCH" input
+  until the USB card is bought.
 - A real voice: the benchmark and demos use synthetic TTS. Needs a 2-3 minute recording of
   the host calling bingo, from the mixer, with her OK (never committed).
 - The Docker image builds only in GitHub Actions (no Docker on the dev PC); its smoke test

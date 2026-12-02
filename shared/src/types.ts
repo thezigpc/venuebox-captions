@@ -47,6 +47,8 @@ export interface InputChoice {
   kind: string;
   available: boolean;
   default: boolean;
+  /** Another app is listening to it now. */
+  busy?: boolean;
 }
 
 export interface TvChoice {
@@ -73,6 +75,8 @@ export interface HostState {
   offAt: number | null;
   /** Why it stopped or can't start, in plain words. */
   problem: string;
+  /** The problem is another app holding the input: staff may take it over (Start with replace). */
+  takeOver: boolean;
   settings: Settings;
   box: BoxAbilities;
   inputs: InputChoice[];
