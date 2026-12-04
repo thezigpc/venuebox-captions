@@ -1,9 +1,9 @@
 # Plan: 0.2.0, the box's Captions switch (SDK 0.31.0 / box 0.49.0)
 
-Status: **planned, not started.** Build only after GameBroker says `bargames-sdk-0.31.0.tgz`
+Status: **planned, contract settled with GameBroker (answers below).** Build only after GameBroker says `bargames-sdk-0.31.0.tgz`
 is published. Build on a branch (`switch-0.2.0`); no push, no release. Release waits for the
-user's word in the planning session. Open questions to GameBroker are at the end; their
-answers may change steps 2 and 5.
+user's word in the planning session. GameBroker's answers are at the end; one of them adds
+step 5b.
 
 ## Why
 
@@ -117,12 +117,32 @@ row; trying again right after a failure makes it worse.
 9. **Docs**: CLAUDE.md (platform section: SDK 0.31.0 / box 0.49.0, the switch, the cool-down),
    BARGAMES.md, README. Leave the release itself to the planning session.
 
-## Open questions sent to GameBroker (2026-12-03)
+## GameBroker's answers (2026-12-03)
 
-1. The switch goes stale when the app turns itself off (auto-off, mic gone, model crash, the
-   Off button). We asked whether core can show the real state from the listen and caption
-   state it already tracks, rather than adding an API.
-2. A failure after the 5 s answer only shows in the app. It depends on question 1.
-3. Off during a start: we answer ok and stop when the start finishes.
-4. Where a scene step's `ok: false` shows to staff.
-5. Whether 30 s is right, and whether to wait or refuse.
+1. **The switch is the venue's box-wide allow, and it stays that way.**
+   - Under it, the box's card shows whether the app is really listening, read from the
+     broker's listen sessions. When it isn't, the card says "Captions isn't listening." plus
+     the end message of the last session (kept for 2 minutes), and a **Start** button.
+   - The Start button sends `captions_switch { on: true }` even when nothing changed. Treat
+     it exactly like the On button, which step 2 already does.
+2. **A failure after the 4 s answer shows on that card** through the listen session's end
+   message.
+   - When the box ends the mic, the message says why.
+   - When we stop the session ourselves (model crash, auto-off), the box only knows
+     "stopped".
+   - That's all the box needs. Our own page still shows the full reason.
+3. **Off during a start:** stop when the start finishes and answer ok, as planned in step 3.
+4. **A scene step's `ok: false` doesn't show in the scene run.** Staff see it on the card.
+   Answer as planned.
+5. **The Bluetooth cool-down:** keep 30 s, wait out the rest and then start (as in step 4),
+   and answer the switch at once. Show the box's end message alone, for every kind of input.
+
+**One more step from answer 1, step 5b:** the app is On but the venue's switch is Off at the
+box. The box answers `show()` with the note "Staff switched captions off at the box", and
+`target()` returns `available: false`.
+- Check the exact field name in the 0.31.0 types.
+- Carry `available` through `BoxCaptions.target()` into `HostState.target`.
+- When it's false, the staff page shows a clear warning near the top: "Captions are switched
+  off at the box (TVs & Devices → Where captions show). Nothing shows on the TVs until
+  they're switched back on." The page must not look as if it's working.
+- Test it with the fake: `target` gives `available: false` and `show` gives the note.
