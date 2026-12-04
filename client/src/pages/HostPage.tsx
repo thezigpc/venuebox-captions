@@ -95,7 +95,7 @@ function Host({ admin, signOut, recheck }: { admin: boolean; signOut: () => void
       {blocked && (
         <section className="card alert" role="alert">
           <b>The box isn't showing captions on the TVs right now</b>
-          <p>{(on && h.note) || "Check the Captions switch on the box's TVs & Devices page."}</p>
+          <p>{(on && h.note) || "The Captions card on the box's TVs & Devices page says why (the switch, the microphone, or the venue's permission)."}</p>
         </section>
       )}
 
