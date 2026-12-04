@@ -1,7 +1,8 @@
 # Plan: 0.2.0, the box's Captions switch (SDK 0.31.0 / box 0.49.0)
 
-Status: **planned, contract settled with GameBroker (answers below).** Build only after GameBroker says `bargames-sdk-0.31.0.tgz`
-is published. Build on a branch (`switch-0.2.0`); no push, no release. Release waits for the
+Status: **ready to build (2026-12-03).** SDK 0.31.0 is published at
+`C:\CodeProjects\GameBroker\integration\bargames-sdk-0.31.0.tgz` (copy it; what's new is at the
+top of that folder's README.md; the guide is GameBroker docs/AUDIO.md §6). Box 0.49.0 is on bg-box. Build on a branch (`switch-0.2.0`); no push, no release. Release waits for the
 user's word in the planning session. GameBroker's answers are at the end; one of them adds
 step 5b.
 
@@ -20,7 +21,7 @@ row; trying again right after a failure makes it worse.
   Handle it with `bg.onCommand("captions_switch", handler)`; args type `CaptionsSwitchArgs`.
 - `on: true` = what the On button does (saved settings, saved input). Already on → `{ ok: true }`.
   `on: false` = Off. Already off → `{ ok: true }`.
-- Answer `CommandResult { ok, message? }` **within 5 s**. Failure: `{ ok: false, message }`, one
+- Answer `CommandResult { ok, message? }` **within 4 s** (GameBroker, 2026-12-03; it was 5 s). Failure: `{ ok: false, message }`, one
   short sentence for staff; the box shows "Captions couldn't start: <message>".
 - Sent only when staff flip the switch, never at box startup. An older box sends nothing.
 
@@ -36,7 +37,7 @@ row; trying again right after a failure makes it worse.
    - `on: true`:
      - `off`: start the session in the same way as `POST /api/admin/start`, without `replace`
        (the switch never takes an input from another app). Race the start against a
-       **4 s** timer:
+       **3 s** timer (the box gives up at 4 s):
        - it finishes `on` → `{ ok: true }`;
        - it fails → `{ ok: false, message: session.problem }`;
        - the timer wins → `{ ok: true }`; the start carries on and the staff page shows how it
@@ -73,7 +74,8 @@ row; trying again right after a failure makes it worse.
      - `replaced` → "Another app took the microphone."
      - otherwise → "The microphone stopped working."
 
-     Drop "(unplugged?)". From 0.49.0 the box says the microphone channel didn't open.
+     Drop "(unplugged?)". From 0.49.0, when no audio arrived, the box says "<name>'s microphone
+     channel didn't open. Try once more in a few seconds; …". Show it as it comes.
 
 5. **Staff page** (`client/src/pages/HostPage.tsx`):
    - `waiting` shows "Waiting for the headset to be ready (Ns)…" with a Cancel button.
@@ -125,7 +127,7 @@ row; trying again right after a failure makes it worse.
      the end message of the last session (kept for 2 minutes), and a **Start** button.
    - The Start button sends `captions_switch { on: true }` even when nothing changed. Treat
      it exactly like the On button, which step 2 already does.
-2. **A failure after the 4 s answer shows on that card** through the listen session's end
+2. **A failure after the 3 s answer shows on that card** through the listen session's end
    message.
    - When the box ends the mic, the message says why.
    - When we stop the session ourselves (model crash, auto-off), the box only knows
@@ -140,9 +142,10 @@ row; trying again right after a failure makes it worse.
 **One more step from answer 1, step 5b:** the app is On but the venue's switch is Off at the
 box. The box answers `show()` with the note "Staff switched captions off at the box", and
 `target()` returns `available: false`.
-- Check the exact field name in the 0.31.0 types.
+- The field is `CaptionTarget.available` (SDK 0.29.3). It is also false when the box has no
+  microphone or staff switched the mic off. If it's left out (an older box), treat it as `true`.
 - Carry `available` through `BoxCaptions.target()` into `HostState.target`.
-- When it's false, the staff page shows a clear warning near the top: "Captions are switched
-  off at the box (TVs & Devices → Where captions show). Nothing shows on the TVs until
-  they're switched back on." The page must not look as if it's working.
+- When it's false, the staff page shows a clear warning near the top: "The box isn't showing
+  captions on the TVs right now", then the box's `note` if there is one, and otherwise "Check
+  TVs & Devices → Where captions show". The page must not look as if it's working.
 - Test it with the fake: `target` gives `available: false` and `show` gives the note.
