@@ -16,6 +16,7 @@ import { BoxCaptions } from "./captions/box.js";
 import { PageCaptions } from "./captions/pages.js";
 import { Session } from "./session.js";
 import { cleanSettings, Store } from "./store.js";
+import { captionsSwitch } from "./switch.js";
 import { Transcriber, type TranscriberOptions } from "./transcriber.js";
 
 export interface AppOptions {
@@ -105,6 +106,8 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
     pages.pushState();
     staff.emit("changed");
   });
+  // Box 0.49.0: staff flip the box's Captions switch (or press Start on its card).
+  bg.onCommand("captions_switch", (req) => captionsSwitch(session, req.args?.on === true));
 
   // The staff page's level meter: whether the box hears anything (a number, never sound).
   const staff = io.of("/staff");
@@ -122,12 +125,13 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
       state: session.state,
       startedAt: session.startedAt,
       offAt: session.offAt,
+      waitUntil: session.waitUntil,
       problem: session.problem,
       takeOver: session.takeOver,
       settings: store.settings,
       box: { onBox: bg.connected, listen: boxInputs.available, show: boxCaptions.available },
       inputs,
-      target: t && { tvs: t.tvs, following: t.following },
+      target: t && { tvs: t.tvs, following: t.following, available: t.available },
       style,
       note: session.note,
       source: session.source,
@@ -169,7 +173,10 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
   admin.post(
     "/start",
     safe(async (req, res) => {
-      await session.start({ replace: (req.body as { replace?: unknown } | undefined)?.replace === true });
+      const started = session.start({ replace: (req.body as { replace?: unknown } | undefined)?.replace === true });
+      // A cool-down can take 30 s: answer now, and the staff page counts it down.
+      if (session.state === "waiting") return void res.json({ ok: true, waiting: true });
+      await started;
       if (session.state !== "on") return void res.status(409).json({ error: session.problem || "Captions didn't start.", takeOver: session.takeOver });
       res.json({ ok: true });
     }),
@@ -219,6 +226,7 @@ export async function createApp(o: AppOptions): Promise<CaptionsApp> {
     close: async () => {
       if (styleTimer) clearInterval(styleTimer);
       await session.stop();
+      await session.settled();
       io.close();
     },
   };

@@ -21,14 +21,14 @@ export class BoxCaptions implements CaptionSink {
   }
 
   /** Where the box puts captions now, for the staff page. null when it doesn't say. */
-  async target(): Promise<{ tvs: TvChoice[]; following: boolean; style: VenueStyle } | null> {
+  async target(): Promise<{ tvs: TvChoice[]; following: boolean; available: boolean; style: VenueStyle } | null> {
     if (!this.available) return null;
     try {
       const t = await this.bg.captions.target();
       const style: VenueStyle = {};
       if (t.style?.caps) style.caps = true;
       if (t.style?.size === "small" || t.style?.size === "large") style.size = t.style.size;
-      return { tvs: (t.tvs ?? []).map((id) => ({ id, name: t.names?.[id] ?? id })), following: Boolean(t.following), style };
+      return { tvs: (t.tvs ?? []).map((id) => ({ id, name: t.names?.[id] ?? id })), following: Boolean(t.following), available: t.available !== false, style };
     } catch {
       return null;
     }
@@ -46,7 +46,7 @@ export class BoxCaptions implements CaptionSink {
       const status = err instanceof AudioError ? err.status : (err as { status?: number }).status;
       const reason =
         status === 403
-          ? "The venue hasn't allowed Captions to show captions on the TVs yet (box Settings → Connected devices)."
+          ? "The venue hasn't allowed Captions to show captions on the TVs yet (box Settings → Connected devices → \"Apps that listen or show captions\")."
           : status === 409
             ? "Another app is showing captions on the TVs right now."
             : "The box didn't take the caption.";

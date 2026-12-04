@@ -70,7 +70,7 @@ export const api = {
   // Staff
   host: () => request<HostState>("GET", "/api/admin/host"),
   /** `replace`: take the microphone input from another app. */
-  start: (replace = false) => request("POST", "/api/admin/start", replace ? { replace: true } : {}),
+  start: (replace = false) => request<{ ok: true; waiting?: boolean }>("POST", "/api/admin/start", replace ? { replace: true } : {}),
   stop: () => request("POST", "/api/admin/stop", {}),
   settings: (patch: Partial<Settings>) => request<{ settings: Settings }>("PUT", "/api/admin/settings", patch),
 };

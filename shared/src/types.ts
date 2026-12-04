@@ -71,7 +71,8 @@ export interface BoxAbilities {
   show: boolean;
 }
 
-export type RunState = "off" | "starting" | "on" | "stopping";
+/** "waiting": a start that is waiting out the cool-down after a microphone channel didn't open. */
+export type RunState = "off" | "waiting" | "starting" | "on" | "stopping";
 
 export interface HostState {
   name: string;
@@ -79,6 +80,8 @@ export interface HostState {
   startedAt: number | null;
   /** When it turns itself off (auto-off), ms epoch. */
   offAt: number | null;
+  /** While state is "waiting": when the start carries on, ms epoch. */
+  waitUntil: number | null;
   /** Why it stopped or can't start, in plain words. */
   problem: string;
   /** The problem is another app holding the input: staff may take it over (Start with replace). */
@@ -89,8 +92,10 @@ export interface HostState {
   /**
    * Where the box puts captions (box 0.42.0 decides: TVs the venue switched on, plus TVs
    * showing a room whose host turned captions on). null off a box or when it didn't answer.
+   * `available` false: the box can't caption now (staff switched captions or the mic off, no
+   * mic, not allowed); true when an older box leaves it out.
    */
-  target: { tvs: TvChoice[]; following: boolean } | null;
+  target: { tvs: TvChoice[]; following: boolean; available: boolean } | null;
   /** The venue's caption style, for the preview. */
   style: VenueStyle;
   /** The box's note when it showed nothing ("No TV is set to show captions…"). */

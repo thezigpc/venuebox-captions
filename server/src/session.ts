@@ -19,6 +19,9 @@ export interface SessionDeps {
   now?: () => number;
 }
 
+/** After the box says no audio ever came (a Bluetooth voice channel that didn't open), trying again at once makes it worse. */
+export const COOL_DOWN_MS = 30_000;
+
 const median = (xs: number[]) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -42,6 +45,16 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
   private style: CaptionStyle = { bingo: true, family: true, words: [] };
   private offTimer: NodeJS.Timeout | null = null;
   private shownPartial = new Set<string>();
+  /** When the wait before the next start ends, while state is "waiting". */
+  waitUntil: number | null = null;
+  private coolUntil = 0;
+  private starting: Promise<void> | null = null;
+  private stopping: Promise<void> | null = null;
+  /** Off was asked for while a start was waiting or under way. */
+  private stopWanted = false;
+  /** On was asked for while a stop was under way. */
+  private startWanted = false;
+  private wake: (() => void) | null = null;
   private readonly now: () => number;
 
   constructor(private readonly d: SessionDeps) {
@@ -58,14 +71,58 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
     this.emit("change");
   }
 
-  /** `replace`: take the input from another app (staff confirmed it). */
-  async start(o: { replace?: boolean } = {}): Promise<void> {
-    if (this.state !== "off") return;
+  /**
+   * `replace`: take the input from another app (staff confirmed it). Asked again while a start
+   * is waiting or under way, it joins that start (and takes back an Off asked for meanwhile).
+   */
+  start(o: { replace?: boolean } = {}): Promise<void> {
+    if (this.state === "on") return Promise.resolve();
+    if (this.state === "stopping") {
+      this.startWanted = true;
+      return (this.stopping ?? Promise.resolve()).then(() => (this.startWanted ? this.start(o) : undefined));
+    }
+    if (this.starting && (this.state === "starting" || this.state === "waiting")) {
+      this.stopWanted = false;
+      return this.starting;
+    }
+    this.startWanted = false;
+    this.stopWanted = false;
+    const run: Promise<void> = this.open(o).finally(() => {
+      if (this.starting === run) this.starting = null;
+    });
+    // open() runs up to its first await before `starting` is set, so the state is already right.
+    this.starting = run;
+    return run;
+  }
+
+  /** Resolves once no start or stop is under way. */
+  async settled(): Promise<void> {
+    while (this.starting || this.stopping) await (this.starting ?? this.stopping)?.catch(() => undefined);
+  }
+
+  /** The Bluetooth cool-down: waits out what's left of it. False when Off cancelled the wait. */
+  private async coolDown(): Promise<boolean> {
+    if (this.now() >= this.coolUntil) return true;
+    this.waitUntil = this.coolUntil;
+    this.set("waiting");
+    while (!this.stopWanted && this.now() < this.coolUntil) {
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, Math.min(250, Math.max(1, this.coolUntil - this.now())));
+        this.wake = () => (clearTimeout(t), resolve());
+      });
+    }
+    this.wake = null;
+    this.waitUntil = null;
+    return !this.stopWanted;
+  }
+
+  private async open(o: { replace?: boolean }): Promise<void> {
     this.problem = "";
     this.takeOver = false;
     this.skipped = [];
     this.note = "";
     this.delays = [];
+    if (this.now() < this.coolUntil && !(await this.coolDown())) return this.set("off");
     this.set("starting");
     const s = this.d.settings();
     this.style = { bingo: s.bingo, family: await this.d.family(), words: hintWords(s.hint) };
@@ -73,9 +130,11 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
       this.input = await this.d.input().open(s.input, o.replace ?? false);
       this.source = this.input.label;
     } catch (err) {
+      if (this.stopWanted) return this.fail("");
       this.takeOver = err instanceof InputError && err.busy;
       return this.fail(err instanceof InputError ? err.message : "The microphone didn't open.");
     }
+    if (this.stopWanted) return this.shutDown("", false);
     const tr = this.d.transcriber();
     this.tr = tr;
     tr.on("message", (m) => this.onMessage(m));
@@ -89,8 +148,9 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
       await this.input.stop().catch(() => undefined);
       this.input = null;
       this.tr = null;
-      return this.fail(err instanceof Error ? err.message : "The speech model didn't start.");
+      return this.fail(this.stopWanted ? "" : err instanceof Error ? err.message : "The speech model didn't start.");
     }
+    if (this.stopWanted) return this.shutDown("", false);
     this.startedAt = this.now();
     this.armAutoOff(s);
     this.set("on");
@@ -125,18 +185,22 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
 
   private async pump(input: AudioIn, tr: Transcriber): Promise<void> {
     let dropped = false;
+    let gotAudio = false;
     void input.ended.then((e) => {
       if (this.input !== input || this.state !== "on" || e.reason === "stopped") return;
-      const why =
+      if (e.reason === "disconnected" && !gotAudio) this.coolUntil = this.now() + COOL_DOWN_MS;
+      // The box's own words, exactly as they come; ours only when it sent none.
+      const ours =
         e.reason === "disconnected"
-          ? "The microphone input went away (unplugged?)."
+          ? "The microphone input went away."
           : e.reason === "replaced"
             ? "Another app took the microphone."
             : "The microphone stopped working.";
-      void this.stop(`${why} ${e.message ?? ""}`.trim());
+      void this.stop(e.message || ours);
     });
     try {
       for await (const chunk of input.stream) {
+        if (chunk.length) gotAudio = true;
         if (this.input !== input) break;
         if (!tr.write(chunk) && !dropped) {
           dropped = true;
@@ -188,9 +252,35 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
     this.set("off");
   }
 
-  async stop(problem = ""): Promise<void> {
-    if (this.state === "off" || this.state === "stopping") return;
-    const wasOn = this.state === "on";
+  /**
+   * Off. While waiting out a cool-down it cancels the start; while starting it returns at once
+   * and the start ends "off" as soon as it can.
+   */
+  stop(problem = ""): Promise<void> {
+    this.startWanted = false;
+    if (this.state === "off") return Promise.resolve();
+    if (this.state === "stopping") return this.stopping ?? Promise.resolve();
+    if (this.state === "waiting") {
+      this.stopWanted = true;
+      this.wake?.();
+      return this.starting ?? Promise.resolve();
+    }
+    if (this.state === "starting") {
+      this.stopWanted = true;
+      return Promise.resolve();
+    }
+    return this.shutDown(problem, true);
+  }
+
+  private shutDown(problem: string, wasOn: boolean): Promise<void> {
+    const run: Promise<void> = this.close(problem, wasOn).finally(() => {
+      if (this.stopping === run) this.stopping = null;
+    });
+    if (this.state !== "off") this.stopping = run;
+    return run;
+  }
+
+  private async close(problem: string, wasOn: boolean): Promise<void> {
     this.set("stopping");
     if (this.offTimer) clearTimeout(this.offTimer);
     this.offTimer = null;
@@ -201,7 +291,8 @@ export class Session extends EventEmitter<{ change: []; level: [{ db: number; sp
     await input?.stop().catch(() => undefined);
     await tr?.stop().catch(() => undefined);
     tr?.removeAllListeners();
-    await Promise.all(this.d.sinks.map((s) => s.clear().catch(() => undefined)));
+    // A start that was called off never showed anything, so there's nothing to clear.
+    if (wasOn) await Promise.all(this.d.sinks.map((s) => s.clear().catch(() => undefined)));
     this.shownPartial.clear();
     this.problem = problem;
     this.startedAt = null;

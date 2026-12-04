@@ -194,6 +194,20 @@ label.check input {
   color: #0b1a10;
   border-color: transparent;
 }
+.pill-blocked {
+  background: var(--warn);
+  color: #1f1500;
+  border-color: transparent;
+}
+.alert {
+  border: 2px solid var(--warn);
+}
+.alert b {
+  color: var(--warn);
+}
+.alert p {
+  margin: 0.4rem 0 0;
+}
 .meter {
   height: 0.6rem;
   border-radius: 999px;

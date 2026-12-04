@@ -51,7 +51,7 @@ describe("on a box with a microphone and the caption bar", () => {
     assert.equal(h.name, "Captions (box)");
     assert.deepEqual(h.box, { onBox: true, listen: true, show: true });
     assert.deepEqual(h.inputs.map((i) => i.name), ["Mixer line in", "Wireless mic"]);
-    assert.deepEqual(h.target, { tvs: [{ id: "tv1", name: "Bar TV" }], following: false });
+    assert.deepEqual(h.target, { tvs: [{ id: "tv1", name: "Bar TV" }], following: false, available: true });
     assert.deepEqual(h.style, {});
   });
 
@@ -81,10 +81,12 @@ describe("on a box with a microphone and the caption bar", () => {
 
   test("an unplugged input stops captions and tells staff why", async () => {
     await t.call("POST", "/start");
+    box.say(pcm(0.2, false)); // it had been sending, so no cool-down follows
+    await new Promise((r) => setTimeout(r, 50));
     box.end("disconnected", "The USB sound card went away.");
     await until(async () => (await t.call<HostState>("GET", "/host")).state === "off", "stop");
     const h = await t.call<HostState>("GET", "/host");
-    assert.match(h.problem, /went away.*USB sound card/);
+    assert.equal(h.problem, "The USB sound card went away."); // the box's words, as they come
   });
 
   test("the TVs and the app's own TV page get the same caption", async () => {
@@ -129,7 +131,7 @@ describe("on a box with a microphone and the caption bar", () => {
 
   test("no TV set to show captions: staff see the box's note", async () => {
     box.captionTvs = [];
-    assert.deepEqual((await t.call<HostState>("GET", "/host")).target, { tvs: [], following: false });
+    assert.deepEqual((await t.call<HostState>("GET", "/host")).target, { tvs: [], following: false, available: true });
     await t.call("POST", "/start");
     box.say(Buffer.concat([pcm(1.2, true), pcm(1, false)]));
     await until(async () => /No TV is set/.test((await t.call<HostState>("GET", "/host")).note), "the note");

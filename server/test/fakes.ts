@@ -7,7 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AudioError, type BarGames } from "@bargames/sdk/server";
+import { AudioError, type BarGames, type CommandHandler, type CommandResult } from "@bargames/sdk/server";
 import { createApp, type AppOptions, type CaptionsApp } from "../src/app.js";
 import { makeBarGames } from "../src/bargames.js";
 import type { EndReason } from "../src/audio/types.js";
@@ -57,6 +57,16 @@ export interface FakeBox {
   say(p: Buffer): void;
   /** End the open listen as the box would. */
   end(reason: EndReason, message?: string): void;
+  /** Send the app a command, as the box does. */
+  command(name: string, args?: Record<string, unknown>): Promise<CommandResult>;
+  /** Is a microphone open now? */
+  listening(): boolean;
+  /** listen answers 403: the venue hasn't allowed it. */
+  notAllowed: boolean;
+  /** The box has no input to give (listen answers 404). */
+  noInput: boolean;
+  /** Staff switched captions off at the box: show answers a note, target says unavailable. */
+  switchedOff: boolean;
   contentLevel: "family" | "adult" | undefined;
   skip: { tv: string; reason: string }[];
   /** Another app holds this input: listen answers 409 unless it passes replace. */
@@ -75,7 +85,8 @@ export function fakeBox(): FakeBox {
   let queue: Buffer[] = [];
   let wake: (() => void) | null = null;
   let finish: ((v: { reason: EndReason; message: string }) => void) | null = null;
-  let done = false;
+  let done = true;
+  const commands = new Map<string, CommandHandler>();
   const f: FakeBox = {
     bg: box,
     listens: [],
@@ -88,6 +99,15 @@ export function fakeBox(): FakeBox {
     captionsBusy: false,
     captionTvs: ["tv1"],
     style: {},
+    notAllowed: false,
+    noInput: false,
+    switchedOff: false,
+    listening: () => !done,
+    async command(name, args) {
+      const handler = commands.get(name);
+      if (!handler) throw new Error(`the app doesn't handle ${name}`);
+      return handler({ command: name, ...(args ? { args } : {}) });
+    },
     say(p) {
       for (let i = 0; i < p.length; i += 3200) queue.push(p.subarray(i, i + 3200));
       wake?.();
@@ -108,6 +128,8 @@ export function fakeBox(): FakeBox {
       ],
       listen: async (o: Record<string, unknown>) => {
         const input = (o.input as string) ?? "usb:1";
+        if (f.notAllowed) throw new AudioError(403, "Not allowed");
+        if (f.noInput) throw new AudioError(404, "No such input");
         if (f.busyInput === input && !o.replace) throw new AudioError(409, "Karaoke is using Wireless mic");
         f.listens.push(o);
         queue = [];
@@ -128,11 +150,12 @@ export function fakeBox(): FakeBox {
       onBox: true,
       show: async (o: { text: string; final: boolean; tvs?: string[] }) => {
         if (f.captionsBusy) throw new AudioError(409, "Karaoke is showing captions");
+        if (f.switchedOff) return { shown: [], skipped: [], note: "Staff switched captions off at the box" };
         f.shows.push(o);
         if (!f.captionTvs.length) return { shown: [], skipped: [], note: "No TV is set to show captions." };
         return { shown: f.captionTvs, skipped: f.skip };
       },
-      target: async () => ({ tvs: f.captionTvs, names: { tv1: "Bar TV" }, active: false, style: f.style }),
+      target: async () => ({ tvs: f.captionTvs, names: { tv1: "Bar TV" }, active: false, style: f.style, ...(f.switchedOff ? { available: false } : {}) }),
       clear: async () => void f.clears++,
     },
   });
@@ -141,6 +164,7 @@ export function fakeBox(): FakeBox {
   });
   Object.defineProperty(box, "tvs", { value: async () => [{ id: "tv1", name: "Bar TV", kind: "roku", online: true, canLaunch: [] }] });
   Object.defineProperty(box, "emit", { value: (e: { type: string }) => void f.events.push(e.type) });
+  Object.defineProperty(box, "onCommand", { value: (name: string, handler: CommandHandler) => void commands.set(name, handler) });
   Object.defineProperty(box, "isStaff", { value: () => false });
   Object.defineProperty(box, "checkVenuePassword", { value: async () => false });
   return f;
