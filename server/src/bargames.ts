@@ -1,5 +1,6 @@
 // The app's single connection to a Bar Games box. Off a box every call is a no-op.
-// Level 2: no rooms, commands or events of our own (the box sends captions_on / captions_off).
+// Level 2: no rooms or events of our own (the box sends captions_on / captions_off). The one
+// command it handles is the box's captions_switch (switch.ts), declared by captions.switch.
 
 import { createBarGames, type BarGames } from "@bargames/sdk/server";
 import { log } from "@bargames/gamekit/server";
