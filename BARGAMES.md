@@ -1,13 +1,14 @@
 # Bar Games integration: Captions (app)
 
-**Level 2, `kind: "app"`, SDK 0.29.2 (box 0.42.2), game kit 0.10.6.** No rooms, commands or
-events of our own: the box sends `captions_on` / `captions_off` itself, without text.
+**Level 2, `kind: "app"`, SDK 0.31.0 (box 0.49.0), game kit 0.10.6.** No rooms or events of
+our own: the box sends `captions_on` / `captions_off` itself, without text. The one command it
+handles is the box's `captions_switch` (declared by `captions.switch`, not in `commands`).
 
 ## Manifest
 `bargames.json`: id `captions`, port 3014, routes player `/` (phones, when staff allow it),
 table `/tv` (a TV given over to captions), host `/host` (Start/Stop, input, TVs, words),
 admin `/admin` (the same plus settings), `routing.basePath`, `"audio": { "listen": true }`,
-`"captions": { "show": true, "place": true }`, `network.internet: false` (the model is in the
+`"captions": { "show": true, "place": true, "switch": true }`, `network.internet: false` (the model is in the
 image), 1g, 3 CPUs. `npx bargames validate .` passes with the expected "image not pinned by
 digest" warning.
 
@@ -18,11 +19,27 @@ says which one is missing (listen 403) and staff see "hasn't allowed … show ca
 the TVs (show 403). The microphone input itself (a USB sound card from the mixer) is plugged in
 and named on the same page.
 
+## The box's Captions switch (box 0.49.0)
+When staff flip the box's Captions switch (TVs & Devices), or press Start on its card, the box
+sends `captions_switch { on }` (`server/src/switch.ts`).
+- On is the staff On button with the saved settings, and never takes an input from another app.
+  Already on or starting: `ok`.
+- Off is Off. Pressed during a start, the start ends "off" as soon as it can.
+- The box gives up after 4 s, so we answer within 3 s and let a slow start carry on. A start
+  that fails in time answers `{ ok: false, message }` (our problem sentence without its full
+  stop).
+- If the box says a microphone went away before sending any audio (a Bluetooth headset whose
+  voice channel didn't open), the next start waits out 30 s first. The switch answers `ok` at
+  once; the staff page counts down and has a Cancel button. There is no automatic retry.
+- When the box ends the microphone, staff see its message as it comes.
+- `target().available: false` (switch off at the box, no mic, not allowed): the staff page
+  warns that the box isn't showing captions on the TVs.
+
 ## Platform APIs (SDK 0.28.0; 0.28.1 types `replace`)
 | Need | API | In the app |
 |---|---|---|
 | Microphone | `bg.audio.inputs()`, `bg.audio.listen({ input?, sampleRate: 16000, channels: 1, format: "s16le", replace? })` → `{ id, input, stream, stop(), ended }` | `server/src/audio/box.ts` |
-| Caption bar on TVs | `bg.captions.show({ text, final })` → `{ shown, skipped, note? }`, `bg.captions.clear()`, `bg.captions.target()` → `{ tvs, names, following?, active, style }` | `server/src/captions/box.ts` |
+| Caption bar on TVs | `bg.captions.show({ text, final })` → `{ shown, skipped, note? }`, `bg.captions.clear()`, `bg.captions.target()` → `{ tvs, names, following?, active, available?, style }` | `server/src/captions/box.ts` |
 | Our own /tv page | `watchCaptions(() => {})` (manifest `captions.place`): the box leaves its bar off that page | `client/src/pages/TvPage.tsx` |
 
 **Which TVs (box 0.42.0):** the box decides: the TVs the venue switched on (Settings →

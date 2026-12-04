@@ -10,9 +10,11 @@ no cloud service, no per-minute cost, and no audio leaves the venue.
 
 ## What staff get
 
-- **Start / Stop.** It listens, and uses CPU, only while it's on, and turns itself off
+- **Start / Stop**, on its own staff page or with the Captions switch on the box's TVs &
+  Devices page (box 0.49.0). It listens, and uses CPU, only while it's on, and turns itself off
   after 4 hours (adjustable).
-- **Which input** (the mixer's spare output into a USB sound card is best) and **which TVs**.
+- **Which input** (the mixer's spare output into a USB sound card is best). The venue picks
+  **which TVs** on the box.
 - **Words to get right:** names and words ("Sarah, Kava Kai, blackout"). Bingo mode writes
   calls the way a board shows them ("Under the B-12") and fixes a misheard letter from the
   number.
